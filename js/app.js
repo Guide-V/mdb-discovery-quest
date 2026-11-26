@@ -1,10 +1,12 @@
 // App shell: owns the one mutable session cell, persistence, rendering and shortcuts.
 
 import { t } from "./i18n.js";
-import { createSession, parseImport, pauseTimer, resetTimer, setLang, setScreen, setTheme, startTimer } from "./session.js";
 import { earnedBadges, newlyEarned, BADGES } from "./scoring.js";
 import { clearSession, loadSession, saveSession } from "./storage.js";
-import { captureFocus, isTypingTarget, replaceChildren, restoreFocus } from "./ui/dom.js";
+import { createSession, parseImport, pauseTimer, resetTimer, setLang, setScreen, setTheme, startTimer, toExportJson } from "./session.js";
+import { exportFileName, toMarkdown } from "./export.js";
+import { captureFocus, download, isTypingTarget, replaceChildren, restoreFocus } from "./ui/dom.js";
+import { preparePrint } from "./ui/print.js";
 import { createStats, renderHeaderBar } from "./ui/header.js";
 import { confirmDialog, showToast, wireDialog } from "./ui/feedback.js";
 import { renderBriefing } from "./ui/briefing.js";
@@ -94,6 +96,12 @@ const replaceSession = (next) => {
   renderApp();
 };
 
+const saveFile = (ext, text, mime) => {
+  const file = exportFileName(session, ext, Date.now());
+  download(file, text, mime);
+  showToast({ title: t(session.lang, "export.done", { file }), iconName: "download" });
+};
+
 const actions = {
   get: () => session,
   update: (fn, opts) => commit(fn(session), opts),
@@ -113,6 +121,9 @@ const actions = {
   },
   resetTimer: () => commit(resetTimer(pauseTimer(session, Date.now())), { render: false }),
   toast: showToast,
+  exportMarkdown: () => saveFile("md", toMarkdown(session, Date.now()), "text/markdown;charset=utf-8"),
+  exportJson: () => saveFile("json", toExportJson(session, Date.now()), "application/json"),
+  print: () => window.print(),
   reset: async () => {
     const lang = session.lang;
     const ok = await confirmDialog({ message: t(lang, "reset.confirm"), confirmText: t(lang, "header.reset"), cancelText: t(lang, "dialog.cancel") });
@@ -174,6 +185,7 @@ document.getElementById("boot-notice")?.remove();
 stats = createStats(actions);
 wireDialog();
 document.addEventListener("keydown", onKeydown);
+window.addEventListener("beforeprint", () => preparePrint(session));
 setInterval(() => {
   if (session.timer.runningSince !== null) stats.updateTimer(session);
 }, 250);

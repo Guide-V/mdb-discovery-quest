@@ -280,6 +280,63 @@ export const APP_CHECKS = [
     },
   },
   {
+    name: "follow-up panel edits owner and due date inline and keeps focus",
+    run: async (b, origin) => {
+      const answers = { ...referenceAnswers, tps: { ...referenceAnswers.tps, status: "followup" }, schema_evidence: { status: "confirmed", value: { share: "yes_later" } } };
+      await seed(b, origin, baseSession({ screen: { name: "wrapup" }, answers }));
+      expect((await b.evaluate(`document.querySelectorAll(".followup-table tbody tr").length`)) === 2, "one unknown and one evidence row");
+      await type(b, "#fu-tps-followup-owner", "Nok");
+      await type(b, "#fu-tps-followup-due", "2026-12-05");
+      await type(b, "#fu-schema_evidence-evidence-owner", "Somchai");
+      const s = await stored(b);
+      expect(s.answers.tps.owner === "Nok" && s.answers.tps.due === "2026-12-05", "follow-up saved");
+      expect(s.answers.schema_evidence.evidenceOwner === "Somchai", "evidence owner saved");
+      expect((await b.evaluate(`document.activeElement?.id`)) === "fu-schema_evidence-evidence-owner", "focus kept while typing");
+      await b.reload();
+      await b.waitFor(`document.getElementById("fu-tps-followup-owner")?.value === "Nok"`);
+    },
+  },
+  {
+    name: "Markdown and JSON exports stay in the browser; JSON import round-trips",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "wrapup" }, answers: referenceAnswers }));
+      await b.page.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => null);
+      await b.evaluate(`(() => { window.__files = []; const make = URL.createObjectURL; URL.createObjectURL = (blob) => { window.__files.push(blob); return make(blob); }; document.addEventListener("click", (e) => { const a = e.target.closest?.("a[download]"); if (a) window.__names = [...(window.__names ?? []), a.download]; }, true); return true; })()`);
+      await click(b, "#export-md");
+      await click(b, "#export-json");
+      const [md, json] = await b.evaluate(`Promise.all(window.__files.map((f) => f.text()))`);
+      const names = await b.evaluate(`window.__names`);
+      const missing = QUESTIONS.filter((q) => !md.includes(`\`${q.id}\``) || !md.includes(q.en)).map((q) => q.id);
+      expect(missing.length === 0, `Markdown misses ${missing.join(", ")}`);
+      expect(md.includes("Day 1: 15 shards × 3 nodes × 256 GB"), "Markdown carries the sizing");
+      expect(names[0] === "sizing-discovery-acme-2026-11-26.md" && names[1].endsWith(".json"), `names ${names}`);
+
+      const exported = JSON.parse(json);
+      expect(exported.app === "sizing-discovery-quest" && exported.session.answers.data_total.value.tb === 50, "JSON holds the session");
+      exported.session.meta.customer = "Imported Co";
+      await b.evaluate(js`(() => { const input = document.querySelector(".import-control input[type=file]"); const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(exported)}], "s.json", { type: "application/json" })); input.files = dt.files; input.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+      await b.waitFor(`document.getElementById("confirm-dialog").open`);
+      await click(b, "#confirm-dialog [data-action=confirm]");
+      await b.waitFor(`document.querySelector(".brand-customer")?.textContent === "Imported Co"`);
+      expect((await stored(b)).answers.data_total.value.tb === 50, "answers imported");
+      return `${md.split("\n").length} Markdown lines`;
+    },
+  },
+  {
+    name: "print view holds every question and hides the app chrome",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "wrapup" }, answers: referenceAnswers }));
+      await b.evaluate(`window.dispatchEvent(new Event("beforeprint"))`);
+      const printed = await text(b, "#print-root");
+      const missing = QUESTIONS.filter((q) => !printed.includes(`(${q.id})`)).map((q) => q.id);
+      expect(missing.length === 0, `print misses ${missing.join(", ")}`);
+      await b.page.send("Emulation.setEmulatedMedia", { media: "print" });
+      const shown = await b.evaluate(`({ main: getComputedStyle(document.getElementById("main")).display, header: getComputedStyle(document.getElementById("app-header")).display, print: getComputedStyle(document.getElementById("print-root")).display })`);
+      await b.page.send("Emulation.setEmulatedMedia", { media: "" });
+      expect(shown.main === "none" && shown.header === "none" && shown.print === "block", `print media ${JSON.stringify(shown)}`);
+    },
+  },
+  {
     name: "every animation and transition is 400 ms or less",
     run: async (b, origin) => {
       await seed(b, origin, baseSession());

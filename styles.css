@@ -1652,6 +1652,12 @@ input[type="range"] {
   align-items: start;
 }
 
+.followup-table th .fu-question {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
 .followup-table td .text-input {
   min-height: 2.4rem;
   min-width: 9rem;

@@ -54,6 +54,8 @@ const SHOTS = [
   ["reveal-locked-dark", base({ lang: "en", screen: { name: "reveal" }, answers: { data_total: someAnswers.data_total } }), { presenter: true }],
   ["reveal-drawer-dark", base({ lang: "en", screen: { name: "reveal" }, answers: someAnswers }), { click: "#open-assumptions" }],
   ["wrapup-dark", base({ lang: "en", screen: { name: "wrapup" }, answers: someAnswers })],
+  ["wrapup-light", base({ theme: "light", screen: { name: "wrapup" }, answers: someAnswers })],
+  ["print", base({ screen: { name: "wrapup" }, answers: someAnswers }), { print: true }],
 ];
 
 const only = process.argv.slice(3);
@@ -69,9 +71,14 @@ for (const [name, session, opts = {}] of SHOTS.filter(([n]) => only.length === 0
   await b.waitFor(`document.querySelector(".brand-name") !== null`);
   if (opts.presenter) await b.key("p", "KeyP");
   if (opts.click) await b.evaluate(`document.querySelector(${JSON.stringify(opts.click)}).click()`);
+  if (opts.print) {
+    await b.evaluate(`window.dispatchEvent(new Event("beforeprint"))`);
+    await b.page.send("Emulation.setEmulatedMedia", { media: "print" });
+  }
   await new Promise((r) => setTimeout(r, 500));
   const { data } = await b.page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
   await writeFile(join(out, `${name}.png`), Buffer.from(data, "base64"));
+  if (opts.print) await b.page.send("Emulation.setEmulatedMedia", { media: "" });
   console.log(`wrote ${name}.png`);
 }
 
