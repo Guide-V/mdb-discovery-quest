@@ -263,7 +263,19 @@ export const QUESTIONS = deepFreeze([
     hint_en: "An update writes only the changed fields to the oplog. An insert writes the whole document. The mix changes the oplog size.",
     feedsSizing: ["insertPct", "updatePayloadKB"],
     fields: [
-      { key: "insertPct", type: "range", unit: "%", min: 0, max: 100, step: 5, default: 10, th: "สัดส่วน write ที่เป็น insert", en: "Writes that are inserts" },
+      {
+        key: "insertPct",
+        type: "range",
+        unit: "%",
+        min: 0,
+        max: 100,
+        step: 5,
+        default: 10,
+        th: "สัดส่วน write ที่เป็น insert",
+        en: "Writes that are inserts",
+        complement_th: "update",
+        complement_en: "updates",
+      },
       { key: "payloadKB", type: "number", unit: "KB", min: 0, step: 0.5, default: 2, th: "Payload ต่อ update", en: "Payload per update" },
     ],
   },
@@ -400,6 +412,8 @@ export const QUESTIONS = deepFreeze([
         addRows: true,
         th: "Server",
         en: "Servers",
+        add_th: "เพิ่ม server",
+        add_en: "Add server",
         columns: [
           {
             key: "engine",
@@ -484,6 +498,8 @@ export const QUESTIONS = deepFreeze([
         addRows: true,
         th: "Environment",
         en: "Environments",
+        add_th: "เพิ่ม environment",
+        add_en: "Add environment",
         columns: [
           { key: "env", type: "text", th: "ชื่อ", en: "Name" },
           { key: "copies", type: "number", unit: "", th: "จำนวนชุด", en: "Copies" },
