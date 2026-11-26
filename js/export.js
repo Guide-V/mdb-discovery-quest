@@ -3,8 +3,8 @@
 import { loc, t } from "./i18n.js";
 import { QUESTIONS, questionById, questionsOf } from "./questions.js";
 import { describeAnswer, formatSourceValue } from "./describe.js";
-import { assumptionRows, explainPeriod, summaryLines } from "./explain.js";
-import { computeSizing } from "./sizing.js";
+import { assumptionRows, costLevers, crossCheck, explainPeriod, sensitivityRows, shardsNeedLine, summaryLines } from "./explain.js";
+import { computeSizing, optimizeCost } from "./sizing.js";
 import { answerOf, followUps, hasEvidence, isAnswered, questOrder, relevantSources, sizingCaveats, STATUSES, toSizingInputs } from "./session.js";
 import { answeredCount, confidence, maxXp, revealUnlocked, totalXp } from "./scoring.js";
 
@@ -46,6 +46,19 @@ const periodFormulas = (result, period, lang) => ({
   lines: explainPeriod(result, period, lang),
 });
 
+const optimizeModel = (inputs, assumptions, lang) => {
+  const opt = optimizeCost(inputs, assumptions);
+  if (!opt.ok) return null;
+  const s = summaryLines(opt.result, lang);
+  return {
+    warning: t(lang, "cost.banner"),
+    compare: t(lang, "cost.compare", { best: opt.baseline.day1.shards, opt: opt.result.day1.shards }),
+    compareYear: t(lang, "cost.compareYear", { n: opt.result.horizon.years, best: opt.baseline.horizon.shards, opt: opt.result.horizon.shards }),
+    summary: { day1: s.day1, day1Nodes: s.day1Nodes, horizon: s.horizon, horizonNodes: s.horizonNodes, binding: s.binding, shardsNeed: shardsNeedLine(opt.result.day1, lang) },
+    levers: costLevers(opt, lang),
+  };
+};
+
 const sizingModel = (session, lang) => {
   const { inputs, assumptions, sources } = toSizingInputs(session);
   const result = computeSizing(inputs, assumptions);
@@ -53,11 +66,14 @@ const sizingModel = (session, lang) => {
     unlocked: revealUnlocked(session),
     ok: result.ok,
     errors: result.errors.map((e) => t(lang, `err.${e}`)),
-    summary: result.ok ? { ...summaryLines(result, lang), shardsNeed: t(lang, "reveal.shardsNeed", { disk: result.day1.shardsByDisk, ram: result.day1.shardsByRam }) } : null,
+    summary: result.ok ? { ...summaryLines(result, lang), shardsNeed: shardsNeedLine(result.day1, lang) } : null,
     formulas: result.ok ? ["day1", "horizon"].map((p) => periodFormulas(result, p, lang)) : [],
     inputs: relevantSources(sources).map((src) => ({ label: t(lang, `input.${src.key}`), value: formatSourceValue(src, lang), source: t(lang, `reveal.source.${src.source}`) })),
     assumptions: assumptionRows(result, lang).map(({ label, value }) => ({ label, value })),
-    caveats: sizingCaveats(session, result.warnings ?? []).map((c) => t(lang, `reveal.caveat.${c.key}`, c.vars)),
+    caveats: sizingCaveats(session, result.warnings ?? [], result).map((c) => t(lang, `reveal.caveat.${c.key}`, c.vars)),
+    crossCheck: result.ok ? crossCheck(result, lang) : null,
+    sensitivity: result.ok ? { rows: sensitivityRows(result, lang) } : null,
+    optimize: result.ok ? optimizeModel(inputs, assumptions, lang) : null,
   };
 };
 
@@ -127,6 +143,49 @@ const questionLines = (q, lang) => [
   "",
 ];
 
+const crossCheckLines = (check, lang) => [
+  `### ${t(lang, "reveal.xcheck.title")}`,
+  "",
+  t(lang, "reveal.xcheck.intro"),
+  "",
+  ...mdTable(
+    [t(lang, "reveal.xcheck.dimension"), t(lang, "reveal.xcheck.formula"), t(lang, "reveal.xcheck.quick"), t(lang, "reveal.xcheck.detailed")],
+    check.rows.map((r) => [r.label, `\`${r.formula}\`: ${r.calc} = ${r.result}`, `${r.quickShards} (${r.shardsCalc})`, r.detailedShards]),
+  ),
+  `**${check.total}** ${check.verdictText}`,
+  "",
+];
+
+const sensitivityLines = (sens, lang) => [
+  `### ${t(lang, "reveal.sens.title")}`,
+  "",
+  t(lang, "reveal.sens.intro"),
+  "",
+  ...mdTable(
+    [t(lang, "reveal.sens.bytes"), t(lang, "reveal.sens.index"), t(lang, "reveal.sens.shards"), t(lang, "reveal.sens.binding")],
+    sens.rows.map((r) => [r.current ? `${r.label} (${t(lang, "reveal.sens.current")})` : r.label, r.indexSize, r.shards, r.bindingLabel]),
+  ),
+];
+
+const optimizeLines = (opt, lang) => [
+  `### ${t(lang, "cost.title")}`,
+  "",
+  `> **${opt.warning}**`,
+  "",
+  t(lang, "cost.intro"),
+  "",
+  `- **${opt.compare}**`,
+  `- ${opt.compareYear}`,
+  `- **${opt.summary.day1}** (${opt.summary.day1Nodes})`,
+  `- **${opt.summary.horizon}** (${opt.summary.horizonNodes})`,
+  `- **${opt.summary.binding}:** ${opt.summary.shardsNeed}`,
+  "",
+  ...mdTable(
+    [t(lang, "cost.col.lever"), t(lang, "cost.col.change"), t(lang, "cost.col.saves"), t(lang, "cost.col.risk")],
+    opt.levers.map((l) => [l.label, l.change, l.saved, l.risk]),
+  ),
+];
+
 const sizingLines = (sizing, lang) => [
   `## ${t(lang, "md.sizing")}`,
   "",
@@ -157,6 +216,9 @@ const sizingLines = (sizing, lang) => [
   "",
   ...mdTable([t(lang, "md.assumption"), t(lang, "reveal.value")], sizing.assumptions.map((a) => [a.label, a.value])),
   ...(sizing.caveats.length ? [`### ${t(lang, "reveal.caveats")}`, "", ...sizing.caveats.map((c) => `- ${c}`), ""] : []),
+  ...(sizing.crossCheck ? crossCheckLines(sizing.crossCheck, lang) : []),
+  ...(sizing.sensitivity ? sensitivityLines(sizing.sensitivity, lang) : []),
+  ...(sizing.optimize ? optimizeLines(sizing.optimize, lang) : []),
 ];
 
 const followUpLines = (items, lang) => [

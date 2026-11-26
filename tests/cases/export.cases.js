@@ -69,12 +69,51 @@ export default (test) => {
 
   test("sizing section carries the reference ballpark and every assumption", (a) => {
     const md = toMarkdown({ ...referenceSession(), lang: "en" }, NOW);
-    a.ok(md.includes("Day 1: 15 shards × 3 nodes × 256 GB"), "day 1");
+    a.ok(md.includes("Day 1: 19 shards × 3 nodes × 256 GB"), "day 1");
     a.ok(md.includes("Memory-bound"), "binding");
     a.ok(md.includes("Ballpark only."), "disclaimer");
     a.ok(md.includes("20% (same as data growth)"), "write growth assumption");
-    a.ok(md.includes("ceil(1,840 GB ÷ 127.5 GB)"), "formula with live values");
+    a.ok(md.includes("ceil(1,840 GB ÷ 102 GB)"), "formula with live values");
     a.ok(!md.includes("Quests 1 to 3 are not complete"), "no incomplete note");
+    a.ok(md.includes("Cache fill target"), "new assumption row");
+    a.ok(md.includes("shardsByCpu"), "CPU formula");
+  });
+
+  test("sizing section carries the cross-check, the index sensitivity and the shard-size note", (a) => {
+    const md = toMarkdown({ ...referenceSession(), lang: "en" }, NOW);
+    a.ok(md.includes("Cross-check: quick approximate method"), "cross-check title");
+    a.ok(md.includes("Quick method: 20 shards. Detailed method: 19 shards."), "totals");
+    a.ok(md.includes("`storageTB = dataTB × 50%`"), "quick formula");
+    a.ok(md.includes("What if index entries are bigger?"), "sensitivity title");
+    a.ok(/\| 80 B \| 1\.68 TB \| \d+ \|/.test(md), "sensitivity row");
+    a.ok(md.includes("4 TB per shard"), "shard size note");
+    const th = toMarkdown({ ...referenceSession(), lang: "th" }, NOW);
+    a.ok(th.includes("Quick method"), "Thai keeps the method name");
+  });
+
+  test("export carries the optimize-cost scenario, labelled as not best practice", (a) => {
+    const md = toMarkdown({ ...referenceSession(), lang: "en" }, NOW);
+    a.ok(md.includes("Optimize cost scenario"), "heading");
+    a.ok(md.includes("Not best practice. Validate with workload testing."), "label");
+    a.ok(md.includes("Best practice: 19 shards. Optimized: 14 shards."), "comparison");
+    a.ok(md.includes("Only 50% of index entries are kept in RAM"), "lever change");
+    a.ok(md.includes("Saves 5 shards on day 1 and 7 in year 3"), "lever saving");
+    const th = toMarkdown({ ...referenceSession(), lang: "th" }, NOW);
+    a.ok(!th.includes("cost.lever") && !th.includes("cost.risk"), "Thai keys resolved");
+  });
+
+  test("the optimize-cost model has a summary and four levers", (a) => {
+    const { optimize } = exportModel({ ...referenceSession(), lang: "en" }, NOW).sizing;
+    a.equal(optimize.levers.length, 4);
+    a.ok(optimize.summary.day1.startsWith("Day 1: 14 shards"), optimize.summary.day1);
+    a.ok(optimize.warning.includes("Not best practice"));
+  });
+
+  test("the export model exposes cross-check and sensitivity rows", (a) => {
+    const { sizing } = exportModel({ ...referenceSession(), lang: "en" }, NOW);
+    a.equal(sizing.crossCheck.rows.length, 4);
+    a.equal(sizing.sensitivity.rows.length, 4);
+    a.ok(sizing.summary.shardsNeed.includes("CPU"), "summary names every dimension");
   });
 
   test("an incomplete session says the sizing uses defaults", (a) => {

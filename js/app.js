@@ -31,7 +31,7 @@ const els = {
 let session = loadSession() ?? createSession();
 
 // View-only state. Presenter mode is never persisted so the customer view is the default.
-const ui = { presenter: false, drawer: false, period: "day1", focusId: null, lastScreen: null };
+const ui = { presenter: false, drawer: false, period: "day1", mode: "best", focusId: null, lastScreen: null };
 
 const screenKey = (screen) => JSON.stringify(screen);
 

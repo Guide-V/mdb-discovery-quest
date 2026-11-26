@@ -10,6 +10,7 @@ import {
   setFollowUpField,
   setScreen,
   setStatus,
+  relevantSources,
   sizingCaveats,
   startTimer,
   pauseTimer,
@@ -75,11 +76,74 @@ export default (test) => {
     a.equal(sources.dataTB.source, "assumed");
   });
 
-  test("the reference case via session defaults is memory-bound with 15 shards", (a) => {
+  test("the reference case via session defaults is memory-bound with 19 shards (80% cache fill)", (a) => {
     const { inputs, assumptions } = toSizingInputs(createSession());
     const result = computeSizing(inputs, assumptions);
-    a.equal(result.day1.shards, 15);
+    a.equal(result.day1.shards, 19);
     a.equal(result.binding, "memory");
+  });
+
+  test("peak reads and writes feed sizing; a missing peak stays null so the average is used", (a) => {
+    const none = toSizingInputs(createSession());
+    a.equal(none.inputs.readPeak ?? null, null, "no read peak");
+    a.equal(none.inputs.writePeak ?? null, null, "no write peak");
+    a.equal(none.sources.writePeak.source, "assumed");
+    let s = answer(createSession(), "tps", "confirmed", ["ops", "write", "peak"], 9000);
+    s = setFieldValue(s, "tps", ["ops", "read", "peak"], 12000);
+    const { inputs, sources } = toSizingInputs(s);
+    a.equal(inputs.writePeak, 9000);
+    a.equal(inputs.readPeak, 12000);
+    a.equal(sources.writePeak.source, "confirmed");
+  });
+
+  test("relevant sources show the peaks and hide the unused average reads", (a) => {
+    const keys = relevantSources(toSizingInputs(createSession()).sources).map((x) => x.key);
+    a.ok(keys.includes("readPeak") && keys.includes("writePeak"), "peaks shown");
+    a.ok(!keys.includes("readAvg"), "average reads hidden");
+  });
+
+  test("new sessions carry the cache fill target and index entry size", (a) => {
+    const { assumptions } = createSession();
+    a.equal(assumptions.cacheFillTarget, 0.8);
+    a.equal(assumptions.indexBytesPerEntry, 40);
+  });
+
+  test("sanitize keeps the new assumptions and falls back for old exports", (a) => {
+    const s = sanitizeSession({ ...createSession(), assumptions: { cacheFillTarget: 0.9, indexBytesPerEntry: "x" } });
+    a.equal(s.assumptions.cacheFillTarget, 0.9);
+    a.equal(s.assumptions.indexBytesPerEntry, 40, "bad value falls back");
+    const old = sanitizeSession({ ...createSession(), assumptions: { compressionRatio: 3 } });
+    a.equal(old.assumptions.cacheFillTarget, 0.8, "missing key gets the default");
+  });
+
+  const reveal = (session) => {
+    const { inputs, assumptions } = toSizingInputs(session);
+    return computeSizing(inputs, assumptions);
+  };
+
+  test("shard size caveat: above 2 TB per shard, compare with 2 TB shards and the backup rule", (a) => {
+    const s = createSession();
+    const caveats = sizingCaveats(s, [], reveal(s));
+    const note = caveats.find((c) => c.key === "shardDisk");
+    a.ok(note, "shardDisk present");
+    a.deepEqual(note.vars, { max: 4, now: 10, alt: 20, backup: 25 }, "10 shards by disk now; 20 at 2 TB; 25 by the 2 TB uncompressed rule");
+    a.equal(caveats.some((c) => c.key === "shardDiskRto"), false, "no RTO answered");
+    a.equal(sizingCaveats(s, []).length, 0, "no caveat without a result");
+  });
+
+  test("shard size caveat: an answered RTO and a PITR requirement add their own notes", (a) => {
+    let s = answer(createSession(), "rpo_rto", "confirmed", ["rtoMin"], 30);
+    s = answer(s, "backup", "confirmed", ["pitr"], "yes");
+    const caveats = sizingCaveats(s, [], reveal(s));
+    a.deepEqual(caveats.find((c) => c.key === "shardDiskRto").vars, { rto: 30 });
+    a.ok(caveats.some((c) => c.key === "shardDiskPitr"), "pitr");
+    const followUp = setStatus(s, "rpo_rto", "followup");
+    a.equal(sizingCaveats(followUp, [], reveal(followUp)).some((c) => c.key === "shardDiskRto"), false, "follow-up RTO is not used");
+  });
+
+  test("shard size caveat disappears at 2 TB per shard or below", (a) => {
+    const s = setAssumption(createSession(), "maxDiskPerShardTB", 2);
+    a.equal(sizingCaveats(s, [], reveal(s)).some((c) => c.key.startsWith("shardDisk")), false);
   });
 
   test("confirmed and estimate answers feed sizing; follow-ups fall back to defaults", (a) => {

@@ -3,7 +3,7 @@
 import { QUESTIONS, QUESTS, questionById, questionsOf } from "./questions.js";
 import { LANGS, DEFAULT_LANG } from "./i18n.js";
 import { DEFAULT_ASSUMPTIONS } from "./sizing.js";
-import { getIn, isNum, isPlainObject, pick, setIn } from "./util.js";
+import { ceilSafe, getIn, isNum, isPlainObject, pick, setIn } from "./util.js";
 
 export const SESSION_VERSION = 1;
 export const STORAGE_KEY = "sdq.session.v1";
@@ -12,7 +12,7 @@ export const STATUSES = Object.freeze(["confirmed", "estimate", "followup"]);
 export const THEMES = Object.freeze(["dark", "light"]);
 export const SCREENS = Object.freeze(["briefing", "map", "quest", "reveal", "wrapup"]);
 
-export const EDITABLE_ASSUMPTIONS = Object.freeze(pick(DEFAULT_ASSUMPTIONS, ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct"]));
+export const EDITABLE_ASSUMPTIONS = Object.freeze(pick(DEFAULT_ASSUMPTIONS, ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct", "cacheFillTarget", "indexBytesPerEntry"]));
 
 const EMPTY_ANSWER = Object.freeze({ status: null });
 
@@ -131,6 +131,8 @@ export const SIZING_SOURCES = Object.freeze([
   { key: "indexCount", question: "index_count", path: ["count"] },
   { key: "readAvg", question: "tps", path: ["ops", "read", "avg"] },
   { key: "writeAvg", question: "tps", path: ["ops", "write", "avg"] },
+  { key: "readPeak", question: "tps", path: ["ops", "read", "peak"], fallback: null },
+  { key: "writePeak", question: "tps", path: ["ops", "write", "peak"], fallback: null },
   { key: "insertPct", question: "write_type", path: ["insertPct"] },
   { key: "updatePayloadKB", question: "write_type", path: ["payloadKB"] },
   { key: "growthPct", question: "growth", path: ["pct"] },
@@ -167,6 +169,8 @@ export const toSizingInputs = (session) => {
     indexCount: v("indexCount"),
     readAvg: v("readAvg"),
     writeAvg: v("writeAvg"),
+    readPeak: v("readPeak"),
+    writePeak: v("writePeak"),
     insertPct: v("insertPct"),
     updatePayloadKB: v("updatePayloadKB"),
     growthPct: v("growthPct"),
@@ -178,7 +182,7 @@ export const toSizingInputs = (session) => {
 };
 
 // The sources the math uses for the current hot-data mode, in display order.
-// Reads are recorded but do not enter any formula.
+// Average reads are recorded but do not enter any formula; peaks do.
 export const relevantSources = (sources) => {
   const windowMode = sources.hotMode.value === "window";
   const hide = ["hotMode", "readAvg", ...(windowMode ? ["hotTB"] : ["hotWindowDays", "retentionYears"])];
@@ -187,7 +191,34 @@ export const relevantSources = (sources) => {
 
 const ARCHIVE_YEARS = Object.freeze({ yes_after_1y: 1, yes_after_2y: 2 });
 
-export const sizingCaveats = (session, warnings = []) => {
+// Above 2 TB per shard, restore time and the backup guideline become a concern.
+const SMALL_SHARD_TB = 2;
+
+const answeredField = (session, id, key) => {
+  const q = questionById(id);
+  return isAnswered(answerOf(session, id)) ? valueOf(session, q)[key] : undefined;
+};
+
+const shardSizeCaveats = (session, result) => {
+  if (!result?.ok || result.assumptions.maxDiskPerShardTB <= SMALL_SHARD_TB) return [];
+  const { day1, assumptions } = result;
+  const rto = answeredField(session, "rpo_rto", "rtoMin");
+  return [
+    {
+      key: "shardDisk",
+      vars: {
+        max: assumptions.maxDiskPerShardTB,
+        now: day1.shardsByDisk,
+        alt: ceilSafe(day1.provisionedDiskTB / SMALL_SHARD_TB),
+        backup: ceilSafe(day1.dataTB / SMALL_SHARD_TB),
+      },
+    },
+    ...(isNum(rto) ? [{ key: "shardDiskRto", vars: { rto } }] : []),
+    ...(answeredField(session, "backup", "pitr") === "yes" ? [{ key: "shardDiskPitr", vars: {} }] : []),
+  ];
+};
+
+export const sizingCaveats = (session, warnings = [], result = null) => {
   const scope = valueOf(session, questionById("data_total")).scope;
   const archive = valueOf(session, questionById("retention")).archive;
   return [
@@ -195,6 +226,7 @@ export const sizingCaveats = (session, warnings = []) => {
     ...(scope === "not_sure" ? [{ key: "scopeUnsure", vars: {} }] : []),
     ...(archive in ARCHIVE_YEARS ? [{ key: "archive", vars: { n: ARCHIVE_YEARS[archive] } }] : []),
     ...(warnings.includes("hot_capped") ? [{ key: "hotCapped", vars: {} }] : []),
+    ...shardSizeCaveats(session, result),
   ];
 };
 

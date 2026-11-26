@@ -52,6 +52,8 @@ const SHOTS = [
   ["reveal-dark", base({ lang: "en", screen: { name: "reveal", preview: false }, answers: someAnswers })],
   ["reveal-light", base({ theme: "light", screen: { name: "reveal", preview: false }, answers: someAnswers })],
   ["reveal-locked-dark", base({ lang: "en", screen: { name: "reveal" }, answers: { data_total: someAnswers.data_total } }), { presenter: true }],
+  ["reveal-cost-dark", base({ lang: "en", screen: { name: "reveal", preview: false }, answers: someAnswers }), { click: "#mode-cost" }],
+  ["reveal-cost-light", base({ theme: "light", lang: "en", screen: { name: "reveal", preview: false }, answers: someAnswers }), { click: "#mode-cost" }],
   ["reveal-drawer-dark", base({ lang: "en", screen: { name: "reveal" }, answers: someAnswers }), { click: "#open-assumptions" }],
   ["wrapup-dark", base({ lang: "en", screen: { name: "wrapup" }, answers: someAnswers })],
   ["wrapup-light", base({ theme: "light", screen: { name: "wrapup" }, answers: someAnswers })],

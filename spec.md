@@ -50,12 +50,38 @@ The work was built in five steps, each with tests and a commit:
 | Oplog uses update payload × update share plus compressed document × insert share over 24 h, with a floor of 0.1 TB. | Updates log only the change, while inserts log the whole document. The floor reflects a minimum practical oplog. |
 | Provisioned disk is used disk ÷ 0.7. | This leaves headroom for compaction, index builds and growth between reviews. |
 | WiredTiger cache per node is 0.5 × (RAM − 1 GB). | This is the WiredTiger default cache rule. |
-| Shards are the larger of the disk-driven and RAM-driven counts. The binding label is memory, disk or balanced. | This shows the customer which lever (RAM size or disk per shard) changes the answer. |
+| Shards are the highest of the disk, RAM, CPU and IOPS counts. The binding label is disk, memory, CPU, IOPS or balanced (a tie for the top). | This shows the customer which lever (RAM size, disk per shard, cores or IOPS) changes the answer. |
 | `ceilSafe` rounds before `ceil`. | Values such as 15.000000001 from float division must not become 16 shards. |
 | Nodes per shard are 3, or 5 for multi-region active. | These are the data-bearing replica set members for each DR mode. |
-| Reads are captured but do not enter any formula, and they are hidden from "Inputs used". | The model sizes from storage, the working set and the oplog. Showing reads as an input would suggest they change the result. |
+| Average reads are captured but do not enter any formula, and they are hidden from "Inputs used". Peak reads and peak writes are shown. | Sizing uses peaks for CPU and IOPS. The average is only a fallback. |
 | Every formula is shown with live values, and each input is tagged confirmed, estimate or assumed (default). | The output is a ballpark. The customer should see what drives it and which parts are still guesses. |
 | No prices anywhere. The e2e and export tests scan for currency symbols and price words in both languages. | The app is customer-facing. Pricing belongs in a separate conversation. |
+
+### Sizing triage against MongoDB guidance (2026-11-26)
+
+We compared the model with the Atlas docs, the PS Infrastructure Sizing wiki, the Detailed Methodical Sizing deck, the Sizing Deep Dive deck and the quick approximate tutorial. The user chose each change below.
+
+| Decision | Why |
+| --- | --- |
+| Add an editable **cache fill target**, default 80%. Usable cache per node is `cachePerNode × fillTarget`. The default result moves from 15 to 19 shards. | WiredTiger starts evicting pages near 80% fill. The PS wiki sizes RAM at 250% of the working set for this reason, and the Atlas guidance divides by 80%. The brief's formula had no margin. Setting 100% reproduces the brief. |
+| Make **bytes per index entry** editable (default 40 B), and add a sensitivity table for 20, 40, 80 and 120 B. | The entry size is the least certain input. A range of sizes is more honest than one number. |
+| Add **CPU and IOPS** as shard dimensions. Cores = peak operations ÷ 4,000. IOPS = peak writes versus 12,228 per node. vCPU per tier are 16 (128 GB), 32 (256 GB) and 48 (384 GB). The highest dimension wins. | These are the quick method's rules. The vCPU values are the conservative low-CPU Azure shapes (M200 Low-CPU is 32, M300 Low-CPU is 48, an M80 NVMe is 16), so CPU only binds when load is high. The IOPS figure is the quick method's M60 example, not a verified Azure tier value. It is a ballpark. |
+| A peak below the average, or a missing peak, uses the average. Peaks grow at the write growth rate. | The `tps` question allows an empty peak. The average is the honest lower bound. |
+| Keep **4 TB per shard** as the default. Add a note with 2 TB shard counts, the 2 TB uncompressed backup guideline, the answered RTO and the PITR need. | PS suggests 1 to 2 TB when RTO or backup time matters. The Ops Manager backup guideline is 2 TB or less of uncompressed data per shard. 4 TB is the Atlas maximum, so it stays the default. |
+| Add a **cross-check card** with the quick approximate method and a verdict (close, lower, higher) against the detailed result. | The two methods use different logic. A large gap shows which input to question. |
+| Not done, and not selected: a "% of window queried" factor, the PS dirty-cache check, and a Year N plateau at the retention limit. | Left for a later round. Ask before adding. |
+| The PS Infrastructure Sizing wiki (2024-07-20) is older than 12 months. We used it only to confirm the 250% RAM rule and the 70% disk rule, which the newer decks repeat. | Stale sources should not set new defaults. |
+
+### Optimize cost
+
+| Decision | Why |
+| --- | --- |
+| A toggle (Best practice / Optimize cost) replaces the whole reveal result, with a banner and a per-lever risk table. It is screen state, never saved. | The user chose a single mode toggle and one risk line per lever. The saved assumptions always stay at best practice. |
+| Four levers: only half of the index entries in RAM, CPU and IOPS sized on average load, compression at least 3×, disk fill at least 85%. | The user picked these four. The levers that were offered and not picked (cache fill at 100%, a larger RAM tier) stay out. |
+| `optimizeCost(inputs, assumptions)` is pure. It returns the baseline, the optimized result, and the shards each lever saves on its own. A lever never tightens a value that is already more relaxed. | Individual savings are not additive, so each is measured alone against best practice. |
+| Cost is expressed as fewer shards and nodes only. No prices appear, and the tests scan cost mode for price words. | The app is customer-facing and must not show prices or licence counts. |
+| The Markdown export and the print view include the scenario, labelled "Not best practice. Validate with workload testing." | The user chose to export it with a clear label. |
+| `indexInRamFraction` (1 by default) is the only new model assumption for this mode. Only the cost mode sets it below 1. | The working-set formula stays the brief's formula unless the lever is on. |
 
 ### Gamification
 
@@ -97,7 +123,8 @@ The work was built in five steps, each with tests and a commit:
 | --- | --- |
 | A small harness (`tests/harness.js`) runs the same case files in Node (`npm test`) and in browser pages that set `body[data-status]`. | TDD for the golden path without a test framework dependency. |
 | The e2e runner drives Chrome and Edge through the DevTools protocol, using Node's built-in WebSocket and fetch (`tests/tools/cdp.mjs`). It serves files with a Node static server. | Covers the "no console errors in Chrome and Edge" and "no outside requests" criteria without Puppeteer or Playwright. |
-| The reference case is pinned in `tests/cases/sizing.cases.js` and checked again on screen and in the export. | The headline result is 15 shards × 3 nodes, memory-bound, with 39.6 TB provisioned and a 1,840 GB working set. It must not change by accident. |
+| The reference case is pinned in `tests/cases/sizing.cases.js` with a cache fill target of 100%, which reproduces the brief (15 shards × 3 nodes, 39.6 TB provisioned, 1,840 GB working set). The screen, the export and the e2e checks use the new defaults (19 shards). | The brief's result must not change by accident, and the new default must be visible and tested too. |
+| The quick method is tested against the tutorial's worked example (19.4 TB, 75,000 ops, 80% reads, M60 gives 31 shards by RAM). | An independent published number guards the cross-check card. |
 
 ### Repository hygiene
 
@@ -106,6 +133,6 @@ The work was built in five steps, each with tests and a commit:
 
 ## Current state
 
-- 84 unit tests pass in Node and in the browser test pages.
-- 18 browser checks pass in both Chrome and Edge, including the contrast probe.
+- 128 unit tests pass in Node and in the browser test pages.
+- 20 browser checks pass in both Chrome and Edge, including the contrast probe and the cost-mode checks.
 - Not covered: keyboard-only walkthroughs with a real screen reader, and Safari or Firefox, which are outside the acceptance criteria.

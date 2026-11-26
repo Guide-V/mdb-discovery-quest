@@ -72,6 +72,7 @@ const fieldAt = (question, path) => {
 };
 
 export const formatSourceValue = (src, lang) => {
+  if (src.value === null || src.value === undefined) return t(lang, "input.peakFallback");
   const field = fieldAt(questionById(src.question), src.path);
   if (field?.type === "choice") return optionLabel(field, src.value, lang) || String(src.value);
   return formatValue(src.value, field?.unit, lang);

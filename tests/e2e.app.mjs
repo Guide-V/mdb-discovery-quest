@@ -37,7 +37,7 @@ const baseSession = (overrides = {}) => ({
   theme: "dark",
   screen: { name: "map" },
   answers: {},
-  assumptions: { compressionRatio: 2, nodeRamGB: 256, maxDiskPerShardTB: 4, writeGrowthPct: null },
+  assumptions: { compressionRatio: 2, nodeRamGB: 256, maxDiskPerShardTB: 4, writeGrowthPct: null, cacheFillTarget: 0.8, indexBytesPerEntry: 40 },
   timer: { elapsedMs: 0, runningSince: null },
   ...overrides,
 });
@@ -66,7 +66,7 @@ const CONTRAST_PROBE = `(() => {
   const bgOf = (el) => { const layers = []; for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } } return layers.reverse().reduce((acc, c) => over(c, acc), { r: 255, g: 255, b: 255, a: 1 }); };
   const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((acc, v, i) => acc + v * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-  const SELECTORS = ["body", ".stat-label", ".gauge-value", ".xp-max", ".nav-button", ".nav-button[aria-current=page]", ".button.primary", ".button.ghost", ".eyebrow", ".lead", ".quest-summary", ".quest-xp", ".status-pill", ".status-complete", ".status-in_progress", ".field-label", ".num-input", ".text-input", ".unit", ".pill span", ".status-xp", ".xp-chip", ".q-hint", ".q-counter", ".disclaimer", ".binding-pill", ".summary-big", ".calc", ".formula", ".source-tag", ".kind-tag", ".legend li", ".bar-total", ".presenter-notes"];
+  const SELECTORS = ["body", ".stat-label", ".gauge-value", ".xp-max", ".nav-button", ".nav-button[aria-current=page]", ".button.primary", ".button.ghost", ".eyebrow", ".lead", ".quest-summary", ".quest-xp", ".status-pill", ".status-complete", ".status-in_progress", ".field-label", ".num-input", ".text-input", ".unit", ".pill span", ".status-xp", ".xp-chip", ".q-hint", ".q-counter", ".disclaimer", ".verdict", ".binding-pill", ".summary-big", ".calc", ".formula", ".source-tag", ".kind-tag", ".legend li", ".bar-total", ".presenter-notes"];
   return SELECTORS.flatMap((sel) => [...document.querySelectorAll(sel)].slice(0, 3).map((el) => {
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none" || !el.textContent.trim()) return null;
@@ -253,14 +253,14 @@ export const APP_CHECKS = [
     run: async (b, origin) => {
       await seed(b, origin, baseSession({ screen: { name: "reveal" }, answers: referenceAnswers }));
       await b.waitFor(`document.getElementById("summary-day1") !== null`);
-      expect((await text(b, "#summary-day1")) === "Day 1: 15 shards × 3 nodes × 256 GB", `day 1 ${await text(b, "#summary-day1")}`);
+      expect((await text(b, "#summary-day1")) === "Day 1: 19 shards × 3 nodes × 256 GB", `day 1 ${await text(b, "#summary-day1")}`);
       expect((await text(b, "#binding-label")).includes("Memory-bound"), "memory-bound");
       const body = await b.evaluate(`document.body.innerText`);
       expect(!/[$€£฿]|USD|THB|price|discount|ราคา|ส่วนลด/i.test(body), "no prices on the page");
 
       await click(b, "#ram-384");
       await b.waitFor(`document.getElementById("summary-day1").textContent.includes("384 GB")`);
-      expect((await text(b, "#summary-day1")) === "Day 1: 10 shards × 3 nodes × 384 GB", `384 ${await text(b, "#summary-day1")}`);
+      expect((await text(b, "#summary-day1")) === "Day 1: 13 shards × 3 nodes × 384 GB", `384 ${await text(b, "#summary-day1")}`);
       await b.reload();
       await b.waitFor(`document.getElementById("ram-384")?.checked === true`);
 
@@ -276,7 +276,7 @@ export const APP_CHECKS = [
       await b.waitFor(`document.querySelector(".reveal-details h2").textContent.includes("Year 3")`);
       const lines = await b.evaluate(`document.querySelectorAll(".formula-list li").length`);
       expect(lines >= 15, `formula lines ${lines}`);
-      return "15 shards × 3 nodes × 256 GB, then 10 at 384 GB";
+      return "19 shards × 3 nodes × 256 GB, then 13 at 384 GB";
     },
   },
   {
@@ -297,6 +297,53 @@ export const APP_CHECKS = [
     },
   },
   {
+    name: "reveal: cross-check, index sensitivity, cache fill and bytes per entry are editable",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "reveal" }, answers: referenceAnswers }));
+      await b.waitFor(`document.getElementById("crosscheck-card") !== null`);
+      expect((await text(b, "#crosscheck-total")) === "Quick method: 20 shards. Detailed method: 19 shards.", `cross-check ${await text(b, "#crosscheck-total")}`);
+      expect((await b.evaluate(`document.querySelectorAll("#sensitivity-card tbody tr").length`)) === 4, "four sensitivity rows");
+      expect((await b.evaluate(`document.querySelectorAll("#crosscheck-card tbody tr").length`)) === 4, "four cross-check rows");
+
+      await click(b, "#open-assumptions");
+      await b.waitFor(`document.activeElement?.id === "drawer-title"`);
+      expect((await b.evaluate(`document.getElementById("assume-cacheFillTarget").value`)) === "80", "fill target shows as a percentage");
+      await change(b, "#assume-cacheFillTarget", "100");
+      await b.waitFor(`document.getElementById("summary-day1").textContent.includes("15 shards")`);
+      expect((await stored(b)).assumptions.cacheFillTarget === 1, "fill target saved as a fraction");
+      await change(b, "#assume-indexBytesPerEntry", "80");
+      await b.waitFor(`document.querySelector('.formula-list [data-id="indexTB"]').textContent.includes("1.68 TB")`);
+      expect((await stored(b)).assumptions.indexBytesPerEntry === 80, "bytes per entry saved");
+      const cpuIops = await b.evaluate(`!!document.querySelector('.formula-list [data-id="shardsByCpu"]') && !!document.querySelector('.formula-list [data-id="shardsByIops"]')`);
+      expect(cpuIops, "CPU and IOPS formulas are listed");
+      return "cross-check 20 vs 19; fill target 100% gives 15; 80 B entries gives 1.68 TB of indexes";
+    },
+  },
+  {
+    name: "optimize cost: toggle replaces the result, labels it, and lists a risk per lever",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "reveal" }, answers: referenceAnswers }));
+      await b.waitFor(`document.getElementById("mode-cost") !== null`);
+      expect((await b.evaluate(`document.getElementById("cost-banner")`)) === null, "no banner in best practice mode");
+      await click(b, "#mode-cost");
+      await b.waitFor(`document.getElementById("cost-banner") !== null`);
+      expect((await text(b, "#cost-banner")).includes("Not best practice. Validate with workload testing."), "banner");
+      expect((await text(b, "#summary-day1")) === "Day 1: 14 shards × 3 nodes × 256 GB", `cost day 1 ${await text(b, "#summary-day1")}`);
+      expect((await text(b, "#cost-compare")) === "Best practice: 19 shards. Optimized: 14 shards.", "comparison");
+      expect((await b.evaluate(`document.querySelectorAll("#cost-card tbody tr").length`)) === 4, "one row per lever");
+      const risks = await b.evaluate(`[...document.querySelectorAll("#cost-card tbody tr")].map((r) => r.lastElementChild.textContent.trim().length)`);
+      expect(risks.every((n) => n > 20), "each lever has a risk");
+      const body = await b.evaluate(`document.body.innerText`);
+      expect(!/[$€£฿]|USD|THB|price|discount|ราคา|ส่วนลด/i.test(body), "no prices in cost mode");
+      expect((await b.evaluate(`document.querySelector('.formula-list [data-id="workingSetTB"]').textContent`)).includes("indexInRamFraction"), "formulas follow the optimized scenario");
+      await click(b, "#mode-best");
+      await b.waitFor(`document.getElementById("cost-banner") === null`);
+      expect((await text(b, "#summary-day1")) === "Day 1: 19 shards × 3 nodes × 256 GB", "back to best practice");
+      expect((await stored(b)).assumptions.compressionRatio === 2, "the toggle never changes saved assumptions");
+      return "19 shards best practice, 14 optimized, four risks listed";
+    },
+  },
+  {
     name: "Markdown and JSON exports stay in the browser; JSON import round-trips",
     run: async (b, origin) => {
       await seed(b, origin, baseSession({ screen: { name: "wrapup" }, answers: referenceAnswers }));
@@ -308,7 +355,9 @@ export const APP_CHECKS = [
       const names = await b.evaluate(`window.__names`);
       const missing = QUESTIONS.filter((q) => !md.includes(`\`${q.id}\``) || !md.includes(q.en)).map((q) => q.id);
       expect(missing.length === 0, `Markdown misses ${missing.join(", ")}`);
-      expect(md.includes("Day 1: 15 shards × 3 nodes × 256 GB"), "Markdown carries the sizing");
+      expect(md.includes("Day 1: 19 shards × 3 nodes × 256 GB"), "Markdown carries the sizing");
+      expect(md.includes("Optimize cost scenario") && md.includes("Not best practice. Validate with workload testing."), "Markdown carries the labelled cost scenario");
+      expect(md.includes("Cross-check: quick approximate method") && md.includes("What if index entries are bigger?"), "Markdown carries the cross-check and sensitivity");
       expect(names[0] === "sizing-discovery-acme-2026-11-26.md" && names[1].endsWith(".json"), `names ${names}`);
 
       const exported = JSON.parse(json);

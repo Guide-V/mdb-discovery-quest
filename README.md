@@ -12,7 +12,7 @@ The app is static HTML, CSS and ES modules. It has no framework, no build step, 
 - **Score.** Answers earn XP: 10 for confirmed, 5 for an estimate, 2 for a follow-up, and 5 more when the customer offers evidence (AWR, Query Store, schema). A confidence gauge weights high-impact questions 3 times.
 - **Badges.** Six badges, each with a toast.
 - **Pacing.** An "answered X of Y" counter and a 45-minute call timer.
-- **Sizing reveal.** This unlocks when quests 1 to 3 are done. It shows Day 1 and Year N shard counts, the binding constraint (memory or disk), disk and RAM bars, every formula with live values, and the inputs used with their source. It has a node RAM selector (128, 256 or 384 GB) and an assumptions drawer. It never shows prices.
+- **Sizing reveal.** This unlocks when quests 1 to 3 are done. It shows Day 1 and Year N shard counts, the binding constraint (disk, memory, CPU or IOPS), disk and RAM bars, every formula with live values, and the inputs used with their source. It has a node RAM selector (128, 256 or 384 GB) and an assumptions drawer. It also has a cross-check card (the quick approximate method), an index-entry-size sensitivity table, a shard-size note that uses the RTO and backup answers, and an **Optimize cost** mode. It never shows prices.
 - **Wrap-up.** A follow-up table where you can edit the owner and due date in place. It also has a Markdown summary download, session JSON download and import, a print view, and the badge list.
 - **Languages and themes.** Thai (the default) and English, in a dark or a light theme. It can be used from the keyboard alone and respects `prefers-reduced-motion`.
 - **Presenter mode.** Press **P** to show hints, question weights and the sizing inputs each question feeds. Press **R** in presenter mode to preview the reveal. Presenter mode is never saved, so a refresh returns to the customer view.
@@ -89,7 +89,7 @@ Rules for edits:
 
 ## Change assumptions
 
-The SA can change four assumptions during the call in the reveal's **Edit assumptions** drawer. The session saves them:
+The SA can change six assumptions during the call in the reveal's **Edit assumptions** drawer. The session saves them:
 
 | Assumption | Default |
 | --- | --- |
@@ -97,25 +97,54 @@ The SA can change four assumptions during the call in the reveal's **Edit assump
 | Node RAM | 256 GB (128, 256 or 384) |
 | Max disk per shard | 4 TB |
 | Write volume growth per year | empty: same as data growth |
+| Cache fill target | 80% |
+| Bytes per index entry | 40 B |
 
-To change a default, or one of the fixed assumptions, edit `DEFAULT_ASSUMPTIONS` in `js/sizing.js`. The fixed assumptions are disk fill target 70%, 40 bytes per index entry, an index range of 0.8× to 1.5×, a 24 h oplog window, a 0.1 TB oplog floor and a 50% WiredTiger cache share. The editable defaults come from the same object, so you only change one place. Then run `npm test`. The reference case in `tests/cases/sizing.cases.js` uses its own pinned assumptions, so it keeps passing.
+To change a default, or one of the fixed assumptions, edit `DEFAULT_ASSUMPTIONS` in `js/sizing.js`. The fixed assumptions are disk fill target 70%, an index range of 0.8× to 1.5×, a 24 h oplog window, a 0.1 TB oplog floor, a 50% WiredTiger cache share, 4,000 operations per core, 12,228 IOPS per node and the vCPU count per RAM tier (16, 32 and 48). The editable defaults come from the same object, so you only change one place. Then run `npm test`. The reference case in `tests/cases/sizing.cases.js` uses its own pinned assumptions (cache fill target 100%), so it keeps the original brief's result.
 
 The model, per period (Day 1 and Year N):
 
 ```text
 compressedTB  = dataTB ÷ compression
 docs          = dataTB × 10¹² ÷ (docKB × 10³)
-indexTB       = docs × (indexCount + 1) × 40 B ÷ 10¹²        (shown as 0.8× to 1.5×)
+indexTB       = docs × (indexCount + 1) × bytesPerEntry ÷ 10¹²   (shown as 0.8× to 1.5×)
 oplogTB       = writes × [(1 − insert%) × updateKB + insert% × docKB ÷ compression] × 24 h, min 0.1 TB
 provisioned   = (compressedTB + indexTB + oplogTB) ÷ 0.7
 workingSet    = indexTB + hotTB
 cachePerNode  = 0.5 × (nodeRAM − 1 GB)
-shards        = max(ceil(provisioned ÷ maxDiskPerShard), ceil(workingSet ÷ cachePerNode), 1)
+usableCache   = cachePerNode × cacheFillTarget
+cores         = (peakReads + peakWrites) ÷ 4,000
+shardsByDisk  = ceil(provisioned ÷ maxDiskPerShard)
+shardsByRam   = ceil(workingSet ÷ usableCache)
+shardsByCpu   = ceil(cores ÷ vCPUperNode)
+shardsByIops  = ceil(peakWrites ÷ iopsPerNode)
+shards        = max(shardsByDisk, shardsByRam, shardsByCpu, shardsByIops, 1)   (the highest wins)
 nodes         = shards × 3   (5 for multi-region active)
-Year N        = data, hot data and writes grow by (1 + growth)^N
+Year N        = data and hot data grow by (1 + growth)^N; peak operations grow by the write growth rate
 ```
 
-Reference case: 50 TB, 50 KB documents, 20 indexes, 5,000 writes/s, 10% inserts, 2 KB update payload, 1 TB hot data and 256 GB nodes. It gives about 1 billion documents, 0.84 TB of indexes, 39.6 TB provisioned disk and a 1,840 GB working set. That is **15 shards × 3 nodes**, and the cluster is memory-bound.
+A missing peak uses the average. Peaks come from the `tps` question.
+
+Reference case: 50 TB, 50 KB documents, 20 indexes, 5,000 writes/s, 10% inserts, 2 KB update payload, 1 TB hot data and 256 GB nodes. It gives about 1 billion documents, 0.84 TB of indexes, 39.6 TB provisioned disk and a 1,840 GB working set. With the default 80% cache fill target that is **19 shards × 3 nodes** (Year 3: 32), and the cluster is memory-bound. The brief's original formula, which had no fill target, gave 15 shards. Set the cache fill target to 100% to reproduce it.
+
+### Cross-check and sensitivity
+
+- **Cross-check card.** The quick approximate method from the Atlas sizing tutorial: storage is 50% of raw data, RAM is 10% of raw data, cores are peak operations ÷ 4,000, and IOPS are peak operations × write share (bounded to 5% to 95%). It is checked with the tutorial's worked example in the tests. The card flags a result more than 1.5× or less than 2/3 of the detailed method.
+- **Index sensitivity.** A table that re-runs Day 1 with 20, 40, 80 and 120 bytes per entry, and the current value.
+- **Shard-size note.** The default of 4 TB per shard stays. The note compares it with 2 TB shards and with the guideline of 2 TB or less of uncompressed data per shard. It adds a line when an RTO is answered, and when point-in-time restore is required.
+
+### Optimize cost
+
+The **Optimize cost** toggle on the reveal replaces the whole result (summary, bars, formulas) with a scenario that has fewer shards but is **not best practice**. It shows a banner, the comparison ("Best practice: 19 shards. Optimized: 14 shards."), and one line per lever with the change, the shards it saves and the risk. It never changes the saved assumptions, and the Markdown export and the print view carry the scenario with the label "Not best practice. Validate with workload testing."
+
+| Lever | What changes | Risk |
+| --- | --- | --- |
+| Smaller working set | Only 50% of index entries are kept in RAM | More disk reads on cache misses |
+| Size on average load | CPU and IOPS use average operations, not peak | No headroom for bursts, failover or resync |
+| Higher compression | Compression is at least 3× | Needs proof on real samples |
+| Higher disk fill | Disk fill target is at least 85% | Less free space for growth, sync and compaction |
+
+A lever never tightens a value the SA already relaxed further. The scenario shows shard and node counts only, never prices.
 
 ## Deploy to GitHub Pages
 

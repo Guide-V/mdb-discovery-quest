@@ -21,6 +21,41 @@ const metaList = (model) => {
   return table([t(lang, "fu.item"), t(lang, "reveal.value")], rows.map(([k, v]) => [t(lang, k), v || t(lang, "md.empty")]));
 };
 
+const crossCheckSection = (check, lang) => [
+  h("h3", { text: t(lang, "reveal.xcheck.title") }),
+  h("p", { text: t(lang, "reveal.xcheck.intro") }),
+  table(
+    [t(lang, "reveal.xcheck.dimension"), t(lang, "reveal.xcheck.formula"), t(lang, "reveal.xcheck.quick"), t(lang, "reveal.xcheck.detailed")],
+    check.rows.map((r) => [r.label, `${r.formula}: ${r.calc} = ${r.result}`, `${r.quickShards} (${r.shardsCalc})`, String(r.detailedShards)]),
+  ),
+  h("p", {}, h("strong", { text: check.total }), ` ${check.verdictText}`),
+];
+
+const sensitivitySection = (sens, lang) => [
+  h("h3", { text: t(lang, "reveal.sens.title") }),
+  h("p", { text: t(lang, "reveal.sens.intro") }),
+  table(
+    [t(lang, "reveal.sens.bytes"), t(lang, "reveal.sens.index"), t(lang, "reveal.sens.shards"), t(lang, "reveal.sens.binding")],
+    sens.rows.map((r) => [r.current ? `${r.label} (${t(lang, "reveal.sens.current")})` : r.label, r.indexSize, String(r.shards), r.bindingLabel]),
+  ),
+];
+
+const optimizeSection = (opt, lang) => [
+  h("h3", { text: t(lang, "cost.title") }),
+  h("p", { class: "print-disclaimer" }, h("strong", { text: opt.warning })),
+  h("p", { text: t(lang, "cost.intro") }),
+  h(
+    "ul",
+    {},
+    h("li", {}, h("strong", { text: opt.compare })),
+    h("li", { text: opt.compareYear }),
+    h("li", {}, h("strong", { text: opt.summary.day1 }), ` (${opt.summary.day1Nodes})`),
+    h("li", {}, h("strong", { text: opt.summary.horizon }), ` (${opt.summary.horizonNodes})`),
+    h("li", {}, h("strong", { text: `${opt.summary.binding}: ` }), opt.summary.shardsNeed),
+  ),
+  table([t(lang, "cost.col.lever"), t(lang, "cost.col.change"), t(lang, "cost.col.saves"), t(lang, "cost.col.risk")], opt.levers.map((l) => [l.label, l.change, l.saved, l.risk])),
+];
+
 const sizingSection = (sizing, lang) =>
   h(
     "section",
@@ -46,6 +81,9 @@ const sizingSection = (sizing, lang) =>
     h("h3", { text: t(lang, "md.assumptions") }),
     table([t(lang, "md.assumption"), t(lang, "reveal.value")], sizing.assumptions.map((a) => [a.label, a.value])),
     sizing.caveats.length ? [h("h3", { text: t(lang, "reveal.caveats") }), h("ul", {}, sizing.caveats.map((c) => h("li", { text: c })))] : null,
+    sizing.crossCheck ? crossCheckSection(sizing.crossCheck, lang) : null,
+    sizing.sensitivity ? sensitivitySection(sizing.sensitivity, lang) : null,
+    sizing.optimize ? optimizeSection(sizing.optimize, lang) : null,
   );
 
 const fieldNode = (field) =>
