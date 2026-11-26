@@ -3,7 +3,7 @@
 /* ---- Tokens ------------------------------------------------------------ */
 
 :root {
-  --font: "Noto Sans Thai", "Sarabun", "Leelawadee UI", system-ui, sans-serif;
+  --font: system-ui, "Noto Sans Thai", "Sukhumvit Set", "Thonburi", "Leelawadee UI", "Sarabun", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius: 12px;
   --radius-sm: 8px;

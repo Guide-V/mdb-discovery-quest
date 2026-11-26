@@ -2,7 +2,8 @@
 
 import { QUESTIONS, QUESTS, questionById, questionsOf } from "./questions.js";
 import { LANGS, DEFAULT_LANG } from "./i18n.js";
-import { getIn, isNum, isPlainObject, setIn } from "./util.js";
+import { DEFAULT_ASSUMPTIONS } from "./sizing.js";
+import { getIn, isNum, isPlainObject, pick, setIn } from "./util.js";
 
 export const SESSION_VERSION = 1;
 export const STORAGE_KEY = "sdq.session.v1";
@@ -11,12 +12,7 @@ export const STATUSES = Object.freeze(["confirmed", "estimate", "followup"]);
 export const THEMES = Object.freeze(["dark", "light"]);
 export const SCREENS = Object.freeze(["briefing", "map", "quest", "reveal", "wrapup"]);
 
-export const EDITABLE_ASSUMPTIONS = Object.freeze({
-  compressionRatio: 2,
-  nodeRamGB: 256,
-  maxDiskPerShardTB: 4,
-  writeGrowthPct: null,
-});
+export const EDITABLE_ASSUMPTIONS = Object.freeze(pick(DEFAULT_ASSUMPTIONS, ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct"]));
 
 const EMPTY_ANSWER = Object.freeze({ status: null });
 
