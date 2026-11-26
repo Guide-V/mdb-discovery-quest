@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="data:," />
+    <title>Sizing tests · Sizing Discovery Quest</title>
+    <link rel="stylesheet" href="tests.css" />
+  </head>
+  <body>
+    <h1>js/sizing.js tests</h1>
+    <p>Reference case: 50 TB, 2× compression, 50 KB documents, 20 indexes, 5,000 reads/s and 5,000 writes/s, 1 TB hot, 10% inserts, 2 KB updates, 256 GB nodes, 4 TB per shard.</p>
+    <table id="reference" aria-label="Reference case result"></table>
+    <div id="results"></div>
+    <p><a href="logic.test.html">Logic tests</a> · <a href="../index.html">Back to the app</a></p>
+    <script type="module" src="sizing.page.js"></script>
+  </body>
+</html>

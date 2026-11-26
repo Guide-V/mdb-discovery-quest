@@ -1,0 +1,15 @@
+{
+  "name": "sizing-discovery-quest",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gamified sizing discovery for Oracle and MSSQL to MongoDB migrations. Static site, no dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "serve": "python3 -m http.server 8000",
+    "e2e": "node tests/e2e.mjs"
+  }
+}

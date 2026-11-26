@@ -1,0 +1,77 @@
+:root {
+  color-scheme: dark;
+  --bg: #001e2b;
+  --text: #c1c7c6;
+  --pass: #00ed64;
+  --fail: #ff8f80;
+}
+
+body {
+  margin: 0;
+  padding: 2rem;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 "Noto Sans Thai", "Sarabun", "Leelawadee UI", system-ui, sans-serif;
+}
+
+h1 {
+  color: #fff;
+  font-size: 1.5rem;
+}
+
+a {
+  color: var(--pass);
+}
+
+.summary {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.summary.pass,
+.pass .mark {
+  color: var(--pass);
+}
+
+.summary.fail,
+.fail .mark {
+  color: var(--fail);
+}
+
+.results {
+  padding-left: 1.5rem;
+}
+
+.results li {
+  margin: 0.25rem 0;
+}
+
+.mark {
+  display: inline-block;
+  width: 3.5rem;
+  font-weight: 700;
+}
+
+.suite {
+  margin-right: 0.5rem;
+  opacity: 0.8;
+}
+
+.message {
+  margin: 0.25rem 0 0.5rem 3.5rem;
+  white-space: pre-wrap;
+  color: var(--fail);
+}
+
+table {
+  border-collapse: collapse;
+  margin: 1rem 0;
+}
+
+td,
+th {
+  border: 1px solid #1c4a5c;
+  padding: 0.25rem 0.75rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
