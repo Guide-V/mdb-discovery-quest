@@ -150,6 +150,11 @@ const onKeydown = (e) => {
     questNav(session, actions).next();
     return;
   }
+  if (e.key === "Escape" && ui.drawer) {
+    actions.focusAfterRender("open-assumptions");
+    actions.setUi({ drawer: false });
+    return;
+  }
   if (typing) return;
 
   if (e.key === "p" || e.key === "P") {
@@ -160,8 +165,6 @@ const onKeydown = (e) => {
   } else if ((e.key === "r" || e.key === "R") && ui.presenter) {
     e.preventDefault();
     actions.go({ name: "reveal", preview: true });
-  } else if (e.key === "Escape" && ui.drawer) {
-    actions.setUi({ drawer: false });
   }
 };
 

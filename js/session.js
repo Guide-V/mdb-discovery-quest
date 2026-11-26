@@ -181,11 +181,12 @@ export const toSizingInputs = (session) => {
   return { inputs, assumptions: session.assumptions, sources };
 };
 
-// The sources that matter for the current hot-data mode, in display order.
+// The sources the math uses for the current hot-data mode, in display order.
+// Reads are recorded but do not enter any formula.
 export const relevantSources = (sources) => {
   const windowMode = sources.hotMode.value === "window";
-  const hide = windowMode ? ["hotTB"] : ["hotWindowDays", "retentionYears"];
-  return Object.values(sources).filter((s) => !hide.includes(s.key) && s.key !== "hotMode");
+  const hide = ["hotMode", "readAvg", ...(windowMode ? ["hotTB"] : ["hotWindowDays", "retentionYears"])];
+  return Object.values(sources).filter((s) => !hide.includes(s.key));
 };
 
 const ARCHIVE_YEARS = Object.freeze({ yes_after_1y: 1, yes_after_2y: 2 });

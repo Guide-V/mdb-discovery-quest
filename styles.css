@@ -1374,6 +1374,17 @@ input[type="range"] {
 .control-group {
   display: grid;
   gap: 0.3rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.control-group > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.3rem;
+  padding: 0;
 }
 
 .reveal-bars {
@@ -1550,6 +1561,22 @@ input[type="range"] {
 .plain-list {
   margin: 0;
   padding-left: 1.2rem;
+}
+
+.open-list {
+  margin-bottom: 1.25rem;
+}
+
+.link-button {
+  padding: 0.15rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .plain-list li {

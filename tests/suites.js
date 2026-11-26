@@ -2,8 +2,12 @@ import sizing from "./cases/sizing.cases.js";
 import content from "./cases/content.cases.js";
 import session from "./cases/session.cases.js";
 import scoring from "./cases/scoring.cases.js";
+import explain from "./cases/explain.cases.js";
 
-export const SIZING_SUITES = [{ name: "sizing", register: sizing }];
+export const SIZING_SUITES = [
+  { name: "sizing", register: sizing },
+  { name: "explain", register: explain },
+];
 
 export const LOGIC_SUITES = [
   { name: "content", register: content },

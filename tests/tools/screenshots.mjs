@@ -51,6 +51,8 @@ const SHOTS = [
   ["question-light", base({ theme: "light", screen: { name: "quest", questId: "workload", index: 1 }, answers: someAnswers })],
   ["reveal-dark", base({ lang: "en", screen: { name: "reveal", preview: false }, answers: someAnswers })],
   ["reveal-light", base({ theme: "light", screen: { name: "reveal", preview: false }, answers: someAnswers })],
+  ["reveal-locked-dark", base({ lang: "en", screen: { name: "reveal" }, answers: { data_total: someAnswers.data_total } }), { presenter: true }],
+  ["reveal-drawer-dark", base({ lang: "en", screen: { name: "reveal" }, answers: someAnswers }), { click: "#open-assumptions" }],
   ["wrapup-dark", base({ lang: "en", screen: { name: "wrapup" }, answers: someAnswers })],
 ];
 
@@ -66,6 +68,7 @@ for (const [name, session, opts = {}] of SHOTS.filter(([n]) => only.length === 0
   await b.reload();
   await b.waitFor(`document.querySelector(".brand-name") !== null`);
   if (opts.presenter) await b.key("p", "KeyP");
+  if (opts.click) await b.evaluate(`document.querySelector(${JSON.stringify(opts.click)}).click()`);
   await new Promise((r) => setTimeout(r, 500));
   const { data } = await b.page.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
   await writeFile(join(out, `${name}.png`), Buffer.from(data, "base64"));

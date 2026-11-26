@@ -7,6 +7,8 @@ const js = (strings, ...values) => strings.reduce((acc, s, i) => acc + s + (i < 
 const click = (b, selector) => b.evaluate(js`(() => { const el = document.querySelector(${selector}); if (!el) throw new Error("missing " + ${selector}); el.click(); return true; })()`);
 const type = (b, selector, value) =>
   b.evaluate(js`(() => { const el = document.querySelector(${selector}); if (!el) throw new Error("missing " + ${selector}); el.focus(); el.value = ${value}; el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+const change = (b, selector, value) =>
+  b.evaluate(js`(() => { const el = document.querySelector(${selector}); if (!el) throw new Error("missing " + ${selector}); el.focus(); el.value = ${value}; el.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
 const text = (b, selector) => b.evaluate(js`document.querySelector(${selector})?.textContent ?? null`);
 const stored = (b) => b.evaluate(`JSON.parse(localStorage.getItem("sdq.session.v1"))`);
 
@@ -43,6 +45,19 @@ const baseSession = (overrides = {}) => ({
 const completeFirstThree = Object.fromEntries(
   QUESTIONS.filter((q) => ["landscape", "workload", "growth"].includes(q.quest)).map((q) => [q.id, { status: "confirmed" }]),
 );
+
+// The reference sizing case from tests/cases/sizing.cases.js, entered as answers.
+const referenceAnswers = {
+  ...completeFirstThree,
+  data_total: { status: "confirmed", value: { tb: 50, scope: "data_only" } },
+  hot_data: { status: "confirmed", value: { mode: "tb", tb: 1 } },
+  doc_size: { status: "confirmed", value: { kb: 50 } },
+  index_count: { status: "confirmed", value: { count: 20 } },
+  tps: { status: "confirmed", value: { ops: { read: { avg: 5000, peak: 12000 }, write: { avg: 5000, peak: 9000 } } } },
+  write_type: { status: "confirmed", value: { insertPct: 10, payloadKB: 2 } },
+  growth: { status: "confirmed", value: { pct: 20 } },
+  horizon: { status: "confirmed", value: { years: 3 } },
+};
 
 // Relative luminance contrast of each element's text against its composited background.
 const CONTRAST_PROBE = `(() => {
@@ -219,6 +234,49 @@ export const APP_CHECKS = [
       await b.reload();
       await b.waitFor(`document.querySelector(".brand-name") !== null`);
       expect(!(await b.evaluate(`!!document.querySelector(".presenter-pill")`)), "presenter off after refresh");
+    },
+  },
+  {
+    name: "reveal stays locked until quests 1 to 3 are done and links to the open questions",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "reveal" } }));
+      const open = QUESTIONS.filter((q) => ["landscape", "workload", "growth"].includes(q.quest)).length;
+      expect((await text(b, "main h1")) === "Sizing is locked", "locked heading");
+      expect((await b.evaluate(`document.querySelectorAll(".open-list li").length`)) === open, `${open} open questions listed`);
+      expect(!(await b.evaluate(`!!document.getElementById("preview-reveal")`)), "no preview without presenter mode");
+      await click(b, ".open-list li:nth-child(2) button");
+      await b.waitFor(`document.getElementById("f-hot_data-mode-0") !== null`);
+    },
+  },
+  {
+    name: "reveal shows the reference sizing, with no prices, and updates live",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "reveal" }, answers: referenceAnswers }));
+      await b.waitFor(`document.getElementById("summary-day1") !== null`);
+      expect((await text(b, "#summary-day1")) === "Day 1: 15 shards × 3 nodes × 256 GB", `day 1 ${await text(b, "#summary-day1")}`);
+      expect((await text(b, "#binding-label")).includes("Memory-bound"), "memory-bound");
+      const body = await b.evaluate(`document.body.innerText`);
+      expect(!/[$€£฿]|USD|THB|price|discount|ราคา|ส่วนลด/i.test(body), "no prices on the page");
+
+      await click(b, "#ram-384");
+      await b.waitFor(`document.getElementById("summary-day1").textContent.includes("384 GB")`);
+      expect((await text(b, "#summary-day1")) === "Day 1: 10 shards × 3 nodes × 384 GB", `384 ${await text(b, "#summary-day1")}`);
+      await b.reload();
+      await b.waitFor(`document.getElementById("ram-384")?.checked === true`);
+
+      await click(b, "#open-assumptions");
+      await b.waitFor(`document.activeElement?.id === "drawer-title"`);
+      await change(b, "#assume-compressionRatio", "4");
+      await b.waitFor(`document.querySelector('.formula-list [data-id="compressedTB"]').textContent.includes("12.5 TB")`);
+      expect((await stored(b)).assumptions.compressionRatio === 4, "compression saved");
+      await b.key("Escape", "Escape");
+      await b.waitFor(`document.querySelector(".drawer") === null && document.activeElement?.id === "open-assumptions"`);
+
+      await click(b, "#period-horizon");
+      await b.waitFor(`document.querySelector(".reveal-details h2").textContent.includes("Year 3")`);
+      const lines = await b.evaluate(`document.querySelectorAll(".formula-list li").length`);
+      expect(lines >= 15, `formula lines ${lines}`);
+      return "15 shards × 3 nodes × 256 GB, then 10 at 384 GB";
     },
   },
   {
