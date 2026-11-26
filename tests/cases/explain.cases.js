@@ -66,9 +66,11 @@ export default (test) => {
 
   test("assumption rows list every assumption, editable ones first", (a) => {
     const rows = assumptionRows(reference(), "en");
-    a.deepEqual(rows.slice(0, 6).map((r) => r.key), ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct", "cacheFillTarget", "indexBytesPerEntry"]);
-    a.ok(rows.slice(0, 6).every((r) => r.editable), "first six are editable");
-    a.ok(rows.slice(6).every((r) => !r.editable), "the rest are fixed");
+    a.deepEqual(rows.slice(0, 7).map((r) => r.key), ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct", "cacheFillTarget", "indexBytesPerEntry", "multiRegionNodesPerShard"]);
+    a.ok(rows.slice(0, 7).every((r) => r.editable), "first seven are editable");
+    a.ok(rows.slice(7).every((r) => !r.editable), "the rest are fixed");
+    a.equal(rows.find((r) => r.key === "multiRegionNodesPerShard").value, "5");
+    a.equal(rows.find((r) => r.key === "nodesPerShard").value, "3", "single region uses 3");
     a.equal(rows.find((r) => r.key === "cacheFillTarget").value, "100%", "pinned by the reference");
     a.equal(rows.find((r) => r.key === "opsPerCore").value, "4,000 ops/s");
     a.equal(rows.find((r) => r.key === "vcpuPerNode").value, "32 (256 GB tier)");
@@ -142,6 +144,14 @@ export default (test) => {
     a.equal(byId.compression.change, "Compression 2× to 3×");
     rows.forEach((r) => a.ok(r.label && r.risk, `${r.id} has a label and a risk`));
     costLevers(optimized(), "th").forEach((r) => a.ok(r.label && r.change && r.saved && r.risk, `${r.id} Thai`));
+  });
+
+  test("the effective nodes per shard follows the multi-region setting", (a) => {
+    const multi = (n) => computeSizing({ ...REFERENCE_INPUTS, drMode: "multi_region_active" }, { ...REFERENCE_ASSUMPTIONS, multiRegionNodesPerShard: n });
+    const value = (r) => assumptionRows(r, "en").find((x) => x.key === "nodesPerShard").value;
+    a.equal(value(multi(5)), "5");
+    a.equal(value(multi(3)), "3");
+    a.equal(summaryLines(multi(3), "en").day1, "Day 1: 15 shards × 3 nodes × 256 GB");
   });
 
   test("an unchanged lever says it changes nothing", (a) => {

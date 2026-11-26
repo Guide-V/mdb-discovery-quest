@@ -12,7 +12,7 @@ export const STATUSES = Object.freeze(["confirmed", "estimate", "followup"]);
 export const THEMES = Object.freeze(["dark", "light"]);
 export const SCREENS = Object.freeze(["briefing", "map", "quest", "reveal", "wrapup"]);
 
-export const EDITABLE_ASSUMPTIONS = Object.freeze(pick(DEFAULT_ASSUMPTIONS, ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct", "cacheFillTarget", "indexBytesPerEntry"]));
+export const EDITABLE_ASSUMPTIONS = Object.freeze(pick(DEFAULT_ASSUMPTIONS, ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct", "cacheFillTarget", "indexBytesPerEntry", "multiRegionNodesPerShard"]));
 
 const EMPTY_ANSWER = Object.freeze({ status: null });
 

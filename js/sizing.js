@@ -24,6 +24,7 @@ export const DEFAULT_ASSUMPTIONS = Object.freeze({
   oplogFloorTB: 0.1,
   cacheRatio: 0.5,
   cacheFillTarget: 0.8, // WiredTiger evicts above ~80% cache fill
+  multiRegionNodesPerShard: 5, // 3 (one per region) or 5 data-bearing nodes per shard when multi-region active
   indexInRamFraction: 1, // share of index entries kept in RAM; below 1 only in the cost scenario
   opsPerCore: 4000, // quick-method rule of thumb
   vcpuPerNode: null, // null: derived from the RAM tier (VCPU_BY_RAM)
@@ -38,11 +39,10 @@ export const vcpuFor = (a) => a.vcpuPerNode ?? VCPU_BY_RAM[a.nodeRamGB] ?? FALLB
 
 export const NODE_RAM_OPTIONS = Object.freeze([128, 256, 384]);
 
-export const NODES_PER_SHARD = Object.freeze({
-  single_region: 3,
-  dr_region_standby: 3,
-  multi_region_active: 5,
-});
+export const MULTI_REGION_NODE_OPTIONS = Object.freeze([3, 5]);
+
+// Data-bearing nodes per shard for each DR mode. Only multi-region active is a setting.
+export const nodesPerShardFor = (drMode, a) => (drMode === "multi_region_active" ? a.multiRegionNodesPerShard : 3);
 
 const TB = 1e12;
 const KB = 1e3;
@@ -76,6 +76,7 @@ const CHECKS = Object.freeze([
   ["compressionRatio", (_, a) => positive(a.compressionRatio)],
   ["nodeRamGB", (_, a) => isNum(a.nodeRamGB) && a.nodeRamGB > 1],
   ["maxDiskPerShardTB", (_, a) => positive(a.maxDiskPerShardTB)],
+  ["multiRegionNodesPerShard", (_, a) => MULTI_REGION_NODE_OPTIONS.includes(a.multiRegionNodesPerShard)],
   ["cacheFillTarget", (_, a) => positive(a.cacheFillTarget) && a.cacheFillTarget <= 1],
   ["indexBytesPerEntry", (_, a) => positive(a.indexBytesPerEntry)],
   ["indexInRamFraction", (_, a) => positive(a.indexInRamFraction) && a.indexInRamFraction <= 1],
@@ -143,7 +144,7 @@ const computePeriod = (inputs, a, years) => {
     iops: ceilSafe(peakWrite / a.iopsPerNode),
   };
   const shards = Math.max(...Object.values(shardsBy), 1);
-  const nodesPerShard = NODES_PER_SHARD[inputs.drMode] ?? 3;
+  const nodesPerShard = nodesPerShardFor(inputs.drMode, a);
 
   return Object.freeze({
     years,

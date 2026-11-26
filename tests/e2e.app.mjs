@@ -320,6 +320,25 @@ export const APP_CHECKS = [
     },
   },
   {
+    name: "multi-region active: the drawer switches between 5 and 3 nodes per shard",
+    run: async (b, origin) => {
+      const answers = { ...referenceAnswers, rpo_rto: { status: "confirmed", value: { dr: "multi_region_active" } } };
+      await seed(b, origin, baseSession({ screen: { name: "reveal" }, answers }));
+      await b.waitFor(`document.getElementById("summary-day1") !== null`);
+      expect((await text(b, "#summary-day1")) === "Day 1: 19 shards × 5 nodes × 256 GB", `default ${await text(b, "#summary-day1")}`);
+      await click(b, "#open-assumptions");
+      await b.waitFor(`document.activeElement?.id === "drawer-title"`);
+      expect(await b.evaluate(`document.getElementById("drawer-nodes-5")?.checked === true`), "5 is selected by default");
+      await click(b, "#drawer-nodes-3");
+      await b.waitFor(`document.getElementById("summary-day1").textContent.includes("× 3 nodes")`);
+      expect((await text(b, "#summary-day1")) === "Day 1: 19 shards × 3 nodes × 256 GB", "3 nodes per shard");
+      expect((await stored(b)).assumptions.multiRegionNodesPerShard === 3, "setting saved");
+      await b.reload();
+      await b.waitFor(`document.getElementById("summary-day1").textContent.includes("× 3 nodes")`);
+      return "5 nodes by default, 3 after the switch, kept after a refresh";
+    },
+  },
+  {
     name: "optimize cost: toggle replaces the result, labels it, and lists a risk per lever",
     run: async (b, origin) => {
       await seed(b, origin, baseSession({ screen: { name: "reveal" }, answers: referenceAnswers }));

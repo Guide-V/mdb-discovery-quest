@@ -107,6 +107,33 @@ export default (test) => {
     a.equal(result.day1.nodesPerShard, 5);
     a.equal(result.day1.nodes, 75);
     a.equal(run({ drMode: "dr_region_standby" }).day1.nodesPerShard, 3);
+    a.equal(DEFAULT_ASSUMPTIONS.multiRegionNodesPerShard, 5, "default stays 5");
+  });
+
+  test("multi-region active can use 3 nodes per shard (one per region)", (a) => {
+    const result = run({ drMode: "multi_region_active" }, { multiRegionNodesPerShard: 3 });
+    a.equal(result.day1.nodesPerShard, 3);
+    a.equal(result.day1.nodes, 45, "15 shards x 3");
+    a.equal(result.horizon.nodes, result.horizon.shards * 3, "horizon too");
+    a.equal(result.day1.shards, 15, "shard count does not change");
+  });
+
+  test("the multi-region node setting does not touch single-region or standby", (a) => {
+    a.equal(run({ drMode: "single_region" }, { multiRegionNodesPerShard: 5 }).day1.nodesPerShard, 3);
+    a.equal(run({ drMode: "dr_region_standby" }, { multiRegionNodesPerShard: 5 }).day1.nodesPerShard, 3);
+  });
+
+  test("multi-region nodes per shard must be 3 or 5", (a) => {
+    a.ok(run({}, { multiRegionNodesPerShard: 4 }).errors.includes("multiRegionNodesPerShard"), "4");
+    a.ok(run({}, { multiRegionNodesPerShard: 7 }).errors.includes("multiRegionNodesPerShard"), "7");
+    a.ok(run({}, { multiRegionNodesPerShard: 3 }).ok, "3");
+    a.ok(run({}, { multiRegionNodesPerShard: 5 }).ok, "5");
+  });
+
+  test("optimize cost keeps the multi-region node setting", (a) => {
+    const opt = optimizeCost({ ...REFERENCE_INPUTS, drMode: "multi_region_active" }, { ...REFERENCE_ASSUMPTIONS, multiRegionNodesPerShard: 3 });
+    a.equal(opt.result.day1.nodesPerShard, 3);
+    a.equal(opt.baseline.day1.nodesPerShard, 3);
   });
 
   test("at least one shard for a tiny dataset", (a) => {

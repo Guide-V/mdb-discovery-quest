@@ -89,7 +89,7 @@ Rules for edits:
 
 ## Change assumptions
 
-The SA can change six assumptions during the call in the reveal's **Edit assumptions** drawer. The session saves them:
+The SA can change seven assumptions during the call in the reveal's **Edit assumptions** drawer. The session saves them:
 
 | Assumption | Default |
 | --- | --- |
@@ -99,6 +99,7 @@ The SA can change six assumptions during the call in the reveal's **Edit assumpt
 | Write volume growth per year | empty: same as data growth |
 | Cache fill target | 80% |
 | Bytes per index entry | 40 B |
+| Nodes per shard, multi-region active | 5 (3 or 5) |
 
 To change a default, or one of the fixed assumptions, edit `DEFAULT_ASSUMPTIONS` in `js/sizing.js`. The fixed assumptions are disk fill target 70%, an index range of 0.8× to 1.5×, a 24 h oplog window, a 0.1 TB oplog floor, a 50% WiredTiger cache share, 4,000 operations per core, 12,228 IOPS per node and the vCPU count per RAM tier (16, 32 and 48). The editable defaults come from the same object, so you only change one place. Then run `npm test`. The reference case in `tests/cases/sizing.cases.js` uses its own pinned assumptions (cache fill target 100%), so it keeps the original brief's result.
 
@@ -119,7 +120,7 @@ shardsByRam   = ceil(workingSet ÷ usableCache)
 shardsByCpu   = ceil(cores ÷ vCPUperNode)
 shardsByIops  = ceil(peakWrites ÷ iopsPerNode)
 shards        = max(shardsByDisk, shardsByRam, shardsByCpu, shardsByIops, 1)   (the highest wins)
-nodes         = shards × 3   (5 for multi-region active)
+nodes         = shards × 3   (multi-region active: 5, or 3 when the setting is 3)
 Year N        = data and hot data grow by (1 + growth)^N; peak operations grow by the write growth rate
 ```
 

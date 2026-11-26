@@ -106,6 +106,16 @@ export default (test) => {
     const { assumptions } = createSession();
     a.equal(assumptions.cacheFillTarget, 0.8);
     a.equal(assumptions.indexBytesPerEntry, 40);
+    a.equal(assumptions.multiRegionNodesPerShard, 5);
+  });
+
+  test("the multi-region node setting survives sanitize and flows into sizing", (a) => {
+    const s = sanitizeSession({ ...createSession(), assumptions: { multiRegionNodesPerShard: 3 } });
+    a.equal(s.assumptions.multiRegionNodesPerShard, 3);
+    const withDr = answer(setAssumption(createSession(), "multiRegionNodesPerShard", 3), "rpo_rto", "confirmed", ["dr"], "multi_region_active");
+    const { inputs, assumptions } = toSizingInputs(withDr);
+    a.equal(computeSizing(inputs, assumptions).day1.nodesPerShard, 3);
+    a.equal(sanitizeSession({ ...createSession(), assumptions: {} }).assumptions.multiRegionNodesPerShard, 5, "old export gets the default");
   });
 
   test("sanitize keeps the new assumptions and falls back for old exports", (a) => {

@@ -2,7 +2,7 @@
 
 import { t } from "./i18n.js";
 import { formatGB, formatNumber, formatOps, formatPct, formatTB } from "./format.js";
-import { hotTBFromWindow, indexSensitivity, NODES_PER_SHARD, quickEstimate } from "./sizing.js";
+import { hotTBFromWindow, indexSensitivity, nodesPerShardFor, quickEstimate } from "./sizing.js";
 
 const n = (v, lang, digits) => formatNumber(v, lang, digits);
 
@@ -186,6 +186,7 @@ export const assumptionRows = (result, lang) => {
     { key: "writeGrowthPct", editable: true, value: writeGrowth },
     { key: "cacheFillTarget", editable: true, value: formatPct(a.cacheFillTarget * 100, lang) },
     { key: "indexBytesPerEntry", editable: true, value: `${n(a.indexBytesPerEntry, lang)} B` },
+    { key: "multiRegionNodesPerShard", editable: true, value: n(a.multiRegionNodesPerShard, lang) },
     { key: "diskFillTarget", value: formatPct(a.diskFillTarget * 100, lang) },
     { key: "indexInRamFraction", value: formatPct(a.indexInRamFraction * 100, lang) },
     { key: "indexRange", value: `${n(a.indexRangeLow, lang)}× ${t(lang, "explain.to")} ${n(a.indexRangeHigh, lang)}×` },
@@ -195,7 +196,7 @@ export const assumptionRows = (result, lang) => {
     { key: "opsPerCore", value: formatOps(a.opsPerCore, lang) },
     { key: "vcpuPerNode", value: a.vcpuPerNode === null ? t(lang, "assume.vcpuTier", { v: result.day1.vcpuPerNode, ram: a.nodeRamGB }) : n(a.vcpuPerNode, lang) },
     { key: "iopsPerNode", value: n(a.iopsPerNode, lang, 0) },
-    { key: "nodesPerShard", value: `${NODES_PER_SHARD[i.drMode] ?? 3}` },
+    { key: "nodesPerShard", value: `${nodesPerShardFor(i.drMode, a)}` },
   ].map((row) => ({ ...row, label: t(lang, `assume.${row.key}`) }));
 };
 

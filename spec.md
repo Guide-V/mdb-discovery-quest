@@ -52,7 +52,7 @@ The work was built in five steps, each with tests and a commit:
 | WiredTiger cache per node is 0.5 × (RAM − 1 GB). | This is the WiredTiger default cache rule. |
 | Shards are the highest of the disk, RAM, CPU and IOPS counts. The binding label is disk, memory, CPU, IOPS or balanced (a tie for the top). | This shows the customer which lever (RAM size, disk per shard, cores or IOPS) changes the answer. |
 | `ceilSafe` rounds before `ceil`. | Values such as 15.000000001 from float division must not become 16 shards. |
-| Nodes per shard are 3, or 5 for multi-region active. | These are the data-bearing replica set members for each DR mode. |
+| Nodes per shard are 3, except for multi-region active, which is a setting: 5 (default) or 3. Only 3 and 5 are valid. | Some multi-region designs use one data-bearing node in each of three regions. The default stays 5, so existing sessions and results do not change. The setting never affects single-region or standby. |
 | Average reads are captured but do not enter any formula, and they are hidden from "Inputs used". Peak reads and peak writes are shown. | Sizing uses peaks for CPU and IOPS. The average is only a fallback. |
 | Every formula is shown with live values, and each input is tagged confirmed, estimate or assumed (default). | The output is a ballpark. The customer should see what drives it and which parts are still guesses. |
 | No prices anywhere. The e2e and export tests scan for currency symbols and price words in both languages. | The app is customer-facing. Pricing belongs in a separate conversation. |
@@ -133,6 +133,6 @@ We compared the model with the Atlas docs, the PS Infrastructure Sizing wiki, th
 
 ## Current state
 
-- 128 unit tests pass in Node and in the browser test pages.
-- 20 browser checks pass in both Chrome and Edge, including the contrast probe and the cost-mode checks.
+- 134 unit tests pass in Node and in the browser test pages.
+- 21 browser checks pass in both Chrome and Edge, including the contrast probe and the cost-mode checks.
 - Not covered: keyboard-only walkthroughs with a real screen reader, and Safari or Firefox, which are outside the acceptance criteria.

@@ -8,7 +8,7 @@ import { formatGB, formatNumber, formatTB, parseNumber } from "../format.js";
 import { formatSourceValue } from "../describe.js";
 import { assumptionRows, costLevers, crossCheck, explainPeriod, sensitivityRows, shardsNeedLine, summaryLines } from "../explain.js";
 import { questById, questionsOf } from "../questions.js";
-import { computeSizing, NODE_RAM_OPTIONS, optimizeCost } from "../sizing.js";
+import { computeSizing, MULTI_REGION_NODE_OPTIONS, NODE_RAM_OPTIONS, optimizeCost } from "../sizing.js";
 import { relevantSources, resetAssumptions, setAssumption, sizingCaveats, toSizingInputs } from "../session.js";
 import { openRevealQuestions, revealUnlocked } from "../scoring.js";
 import { isNum } from "../util.js";
@@ -106,6 +106,20 @@ const ramSelector = (session, actions, idPrefix) =>
     current: session.assumptions.nodeRamGB,
     onChange: (gb) => actions.update((s) => setAssumption(s, "nodeRamGB", gb)),
   });
+
+const multiRegionSelector = (session, actions) =>
+  h(
+    "div",
+    { class: "field" },
+    segmented({
+      name: "drawer-nodes",
+      legend: t(session.lang, "assume.multiRegionNodesPerShard"),
+      options: MULTI_REGION_NODE_OPTIONS.map((n) => ({ value: n, label: String(n) })),
+      current: session.assumptions.multiRegionNodesPerShard,
+      onChange: (n) => actions.update((s) => setAssumption(s, "multiRegionNodesPerShard", n)),
+    }),
+    h("span", { class: "field-hint", text: t(session.lang, "assume.multiRegionHint") }),
+  );
 
 const controls = (session, ui, actions, result, mode) => {
   const lang = session.lang;
@@ -366,6 +380,7 @@ const drawer = (session, actions, result) => {
     assumptionInput(session, actions, "writeGrowthPct", "%", { nullable: true, hint: t(lang, "assume.writeGrowthHint", { pct: `${formatNumber(result.inputs.growthPct, lang)}%` }) }),
     assumptionInput(session, actions, "cacheFillTarget", "%", { scale: 100, hint: t(lang, "assume.cacheFillHint") }),
     assumptionInput(session, actions, "indexBytesPerEntry", "B", { hint: t(lang, "assume.indexBytesHint") }),
+    multiRegionSelector(session, actions),
     button({ text: t(lang, "reveal.assumptionsReset"), iconName: "reset", variant: "ghost", id: "reset-assumptions", onClick: () => actions.update(resetAssumptions) }),
     h("h3", { text: t(lang, "assume.fixed") }),
     h(
