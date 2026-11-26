@@ -21,6 +21,50 @@ const expect = (cond, message) => {
   if (!cond) throw new Error(message);
 };
 
+const seed = async (b, origin, session) => {
+  await b.goto(`${origin}/index.html`);
+  await b.evaluate(`localStorage.setItem("sdq.session.v1", ${JSON.stringify(JSON.stringify(session))})`);
+  await b.reload();
+  await b.waitFor(`document.querySelector(".brand-name") !== null`);
+};
+
+const baseSession = (overrides = {}) => ({
+  version: 1,
+  meta: { customer: "ACME", project: "Core", callDate: "2026-11-26", attendees: "Somchai" },
+  lang: "en",
+  theme: "dark",
+  screen: { name: "map" },
+  answers: {},
+  assumptions: { compressionRatio: 2, nodeRamGB: 256, maxDiskPerShardTB: 4, writeGrowthPct: null },
+  timer: { elapsedMs: 0, runningSince: null },
+  ...overrides,
+});
+
+const completeFirstThree = Object.fromEntries(
+  QUESTIONS.filter((q) => ["landscape", "workload", "growth"].includes(q.quest)).map((q) => [q.id, { status: "confirmed" }]),
+);
+
+// Relative luminance contrast of each element's text against its composited background.
+const CONTRAST_PROBE = `(() => {
+  const parse = (c) => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const bgOf = (el) => { const layers = []; for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } } return layers.reverse().reduce((acc, c) => over(c, acc), { r: 255, g: 255, b: 255, a: 1 }); };
+  const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((acc, v, i) => acc + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const SELECTORS = ["body", ".stat-label", ".gauge-value", ".xp-max", ".nav-button", ".nav-button[aria-current=page]", ".button.primary", ".button.ghost", ".eyebrow", ".lead", ".quest-summary", ".quest-xp", ".status-pill", ".status-complete", ".status-in_progress", ".field-label", ".num-input", ".text-input", ".unit", ".pill span", ".status-xp", ".xp-chip", ".q-hint", ".q-counter", ".disclaimer", ".binding-pill", ".summary-big", ".calc", ".formula", ".source-tag", ".kind-tag", ".legend li", ".bar-total", ".presenter-notes"];
+  return SELECTORS.flatMap((sel) => [...document.querySelectorAll(sel)].slice(0, 3).map((el) => {
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden" || cs.display === "none" || !el.textContent.trim()) return null;
+    const fg = parse(cs.color);
+    const bg = bgOf(el);
+    const size = parseFloat(cs.fontSize);
+    const large = size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700);
+    return { sel, ratio: Math.round(ratio(over(fg, bg), bg) * 100) / 100, need: large ? 3 : 4.5 };
+  })).filter(Boolean);
+})()`;
+
+const contrastFailures = async (b) => (await b.evaluate(CONTRAST_PROBE)).filter((r) => r.ratio < r.need);
+
 export const APP_CHECKS = [
   {
     name: "app boots in Thai with no errors and removes the boot notice",
@@ -127,6 +171,107 @@ export const APP_CHECKS = [
       await click(b, "#confirm-dialog [data-action=confirm]");
       await b.waitFor(`document.querySelector("main h1")?.textContent === "Mission briefing"`);
       expect(Object.keys((await stored(b)).answers).length === 0, "answers cleared");
+    },
+  },
+  {
+    name: "XP, confidence gauge and badge toast react to answers",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "quest", questId: "landscape", index: 0 } }));
+      await click(b, "#status-data_total-confirmed");
+      await b.waitFor(`document.querySelector(".gauge-value").textContent === "8%"`);
+      await b.waitFor(`document.querySelector(".xp-value").textContent === "10"`, 2000);
+      await click(b, "#q-next");
+      await click(b, "#status-hot_data-estimate");
+      await b.waitFor(`[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Hot Data Hunter"))`);
+      const toast = await b.evaluate(`(() => { const t = [...document.querySelectorAll(".toast")].find((x) => x.textContent.includes("Hot Data Hunter")); return parseFloat(getComputedStyle(t).animationDuration) * 1000; })()`);
+      expect(toast <= 400, `toast animation ${toast} ms`);
+      expect(await b.evaluate(`document.querySelectorAll(".badge-chip.is-earned").length === 1`), "one badge lit");
+      expect((await text(b, ".xp-chip")) === "5 / 10 XP", "estimate gives 5 XP");
+      return `toast animates in ${toast} ms`;
+    },
+  },
+  {
+    name: "call timer starts and pauses",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession());
+      await click(b, "#timer-toggle");
+      await new Promise((r) => setTimeout(r, 1400));
+      const running = await text(b, "#timer-text");
+      expect(running.startsWith("00:01"), `running ${running}`);
+      await click(b, "#timer-toggle");
+      const paused = await text(b, "#timer-text");
+      await new Promise((r) => setTimeout(r, 1100));
+      expect((await text(b, "#timer-text")) === paused, "timer paused");
+      expect(running.endsWith("/ 45:00"), "45-minute call");
+    },
+  },
+  {
+    name: "presenter mode: P shows notes, R skips to the reveal, hidden after refresh",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "quest", questId: "landscape", index: 1 } }));
+      expect(!(await b.evaluate(`!!document.querySelector(".presenter-notes, .impact-chip")`)), "customer view is clean");
+      await b.key("p", "KeyP");
+      await b.waitFor(`document.querySelector(".presenter-notes") !== null`);
+      const notes = await text(b, ".presenter-notes");
+      expect(notes.includes("hotTB") && notes.includes("High impact"), `notes ${notes}`);
+      await b.key("r", "KeyR");
+      await b.waitFor(`document.querySelector(".screen.reveal") !== null`);
+      await b.reload();
+      await b.waitFor(`document.querySelector(".brand-name") !== null`);
+      expect(!(await b.evaluate(`!!document.querySelector(".presenter-pill")`)), "presenter off after refresh");
+    },
+  },
+  {
+    name: "every animation and transition is 400 ms or less",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession());
+      const slow = await b.evaluate(`(() => {
+        const ms = (v) => v.split(",").map((s) => (s.trim().endsWith("ms") ? parseFloat(s) : parseFloat(s) * 1000));
+        const out = [];
+        for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) {
+          const walk = (r) => { if (r.cssRules) [...r.cssRules].forEach(walk); if (!r.style) return;
+            for (const prop of ["transition-duration", "animation-duration"]) { const v = r.style.getPropertyValue(prop); if (v && ms(v).some((x) => x > 400)) out.push(r.selectorText + " " + prop + " " + v); } };
+          walk(rule);
+        }
+        return out;
+      })()`);
+      expect(slow.length === 0, `slow: ${slow.join("; ")}`);
+    },
+  },
+  {
+    name: "reduced motion shows XP at once and stops toast motion",
+    run: async (b, origin) => {
+      await b.page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      await seed(b, origin, baseSession({ screen: { name: "quest", questId: "landscape", index: 1 } }));
+      await click(b, "#status-hot_data-confirmed");
+      expect((await text(b, ".xp-value")) === "10", "XP shown at once");
+      const toast = await b.evaluate(`parseFloat(getComputedStyle(document.querySelector(".toast")).animationDuration) * 1000`);
+      expect(toast < 1, `toast animation ${toast} ms`);
+    },
+  },
+  {
+    name: "WCAG AA text contrast in dark and light themes",
+    run: async (b, origin) => {
+      const screens = [
+        { name: "map" },
+        { name: "quest", questId: "workload", index: 0 },
+        { name: "reveal", preview: false },
+        { name: "wrapup" },
+      ];
+      let probes = 0;
+      for (const theme of ["dark", "light"]) {
+        for (const screen of screens) {
+          const answers = { ...completeFirstThree, tps: { status: "followup", owner: "Nok", evidence: true } };
+          await seed(b, origin, baseSession({ theme, screen, answers }));
+          await b.key("p", "KeyP");
+          await b.waitFor(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`);
+          const results = await b.evaluate(CONTRAST_PROBE);
+          probes += results.length;
+          const fails = await contrastFailures(b);
+          expect(fails.length === 0, `${theme} ${screen.name}: ${fails.map((f) => `${f.sel} ${f.ratio}`).join(", ")}`);
+        }
+      }
+      return `${probes} text samples`;
     },
   },
 ];

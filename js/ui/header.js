@@ -155,7 +155,10 @@ export const createStats = (actions) => {
     timerToggle.setAttribute("aria-label", toggleLabel);
     timerToggle.setAttribute("title", toggleLabel);
     timerToggle.setAttribute("aria-pressed", String(running));
-    replaceChildren(timerToggle, icon(running ? "pause" : "play", "icon icon-sm"));
+    if (timerToggle.dataset.running !== String(running)) {
+      timerToggle.dataset.running = String(running);
+      replaceChildren(timerToggle, icon(running ? "pause" : "play", "icon icon-sm"));
+    }
     timerReset.setAttribute("aria-label", t(lang, "stats.timerReset"));
     timerReset.setAttribute("title", t(lang, "stats.timerReset"));
   };

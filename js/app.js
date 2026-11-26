@@ -173,5 +173,5 @@ wireDialog();
 document.addEventListener("keydown", onKeydown);
 setInterval(() => {
   if (session.timer.runningSince !== null) stats.updateTimer(session);
-}, 1000);
+}, 250);
 renderApp();
