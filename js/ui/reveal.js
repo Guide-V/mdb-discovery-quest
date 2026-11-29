@@ -2,51 +2,18 @@
 
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
-import { button, fillTo, iconButton } from "./components.js";
-import { loc, t } from "../i18n.js";
+import { button, fillTo, iconButton, segmented } from "./components.js";
+import { t } from "../i18n.js";
 import { formatGB, formatNumber, formatTB, parseNumber } from "../format.js";
 import { formatSourceValue } from "../describe.js";
 import { assumptionRows, costLevers, crossCheck, explainPeriod, sensitivityRows, shardsNeedLine, summaryLines } from "../explain.js";
-import { questById, questionsOf } from "../questions.js";
 import { computeSizing, MULTI_REGION_NODE_OPTIONS, NODE_RAM_OPTIONS, optimizeCost } from "../sizing.js";
 import { relevantSources, resetAssumptions, setAssumption, sizingCaveats, toSizingInputs } from "../session.js";
-import { openRevealQuestions, revealUnlocked } from "../scoring.js";
+import { revealUnlocked } from "../scoring.js";
 import { isNum } from "../util.js";
+import { lockedView } from "./locked.js";
 
 const pct = (part, whole) => (whole > 0 ? (part / whole) * 100 : 0);
-
-// ---- Locked ----------------------------------------------------------------
-
-const lockedView = (session, ui, actions) => {
-  const lang = session.lang;
-  const open = openRevealQuestions(session);
-  return h(
-    "section",
-    { class: "screen reveal is-locked" },
-    h("h1", { tabindex: -1, "data-autofocus": "", text: t(lang, "reveal.lockedTitle") }),
-    h("p", { class: "lead", text: t(lang, "reveal.lockedBody") }),
-    h(
-      "ul",
-      { class: "plain-list open-list" },
-      open.map((q) =>
-        h(
-          "li",
-          {},
-          h(
-            "button",
-            {
-              type: "button",
-              class: "link-button",
-              onClick: () => actions.go({ name: "quest", questId: q.quest, index: questionsOf(q.quest).findIndex((x) => x.id === q.id) }),
-            },
-            `${loc(lang, questById(q.quest))}: ${loc(lang, q)}`,
-          ),
-        ),
-      ),
-    ),
-    ui.presenter ? button({ text: t(lang, "reveal.previewAnyway"), iconName: "eye", variant: "ghost", id: "preview-reveal", onClick: () => actions.go({ name: "reveal", preview: true }) }) : null,
-  );
-};
 
 // ---- Summary ---------------------------------------------------------------
 
@@ -78,25 +45,6 @@ const summary = (result, lang) => {
 };
 
 // ---- Controls --------------------------------------------------------------
-
-const segmented = ({ name, legend, options, current, onChange }) =>
-  h(
-    "fieldset",
-    { class: "control-group" },
-    h("legend", { class: "field-label", text: legend }),
-    h(
-      "div",
-      { class: "segmented" },
-      options.map((o) =>
-        h(
-          "label",
-          { for: `${name}-${o.value}` },
-          h("input", { type: "radio", id: `${name}-${o.value}`, name, value: String(o.value), checked: String(o.value) === String(current), onChange: () => onChange(o.value) }),
-          h("span", { text: o.label }),
-        ),
-      ),
-    ),
-  );
 
 const ramSelector = (session, actions, idPrefix) =>
   segmented({
@@ -398,7 +346,7 @@ const drawer = (session, actions, result) => {
 export const renderReveal = (session, ui, actions) => {
   const lang = session.lang;
   const unlocked = revealUnlocked(session);
-  if (!unlocked && session.screen.preview !== true) return lockedView(session, ui, actions);
+  if (!unlocked && session.screen.preview !== true) return lockedView({ session, ui, actions, screen: "reveal", prefix: "reveal", previewKey: "reveal.previewAnyway", previewId: "preview-reveal" });
 
   const { inputs, assumptions, sources } = toSizingInputs(session);
   const best = computeSizing(inputs, assumptions);
@@ -429,7 +377,11 @@ export const renderReveal = (session, ui, actions) => {
           ),
         ]
       : h("div", { class: "notice is-error" }, h("p", { text: t(lang, "reveal.errors") }), h("ul", { class: "plain-list" }, result.errors.map((e) => h("li", { text: t(lang, `err.${e}`) })))),
-    h("div", { class: "form-actions" }, button({ text: t(lang, "reveal.toExport"), iconName: "arrowRight", variant: "primary", id: "to-export", onClick: () => actions.go({ name: "wrapup" }) })),
+    h(
+      "div",
+      { class: "form-actions" },
+      button({ text: t(lang, "arch.fromSizing"), iconName: "topology", id: "to-architecture", onClick: () => actions.go({ name: "architecture", preview: !unlocked }) }),
+      button({ text: t(lang, "reveal.toExport"), iconName: "arrowRight", variant: "primary", id: "to-export", onClick: () => actions.go({ name: "wrapup" }) })),
     ui.drawer ? drawer(session, actions, best.ok ? best : result) : null,
   );
 };

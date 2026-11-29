@@ -41,3 +41,23 @@ export const iconButton = ({ label, iconName, onClick, ...rest }) =>
   h("button", { type: "button", class: "icon-button", "aria-label": label, title: label, onClick, ...rest }, icon(iconName, "icon icon-sm"));
 
 export const kbd = (text) => h("kbd", { text });
+
+// A radio group drawn as a segmented control.
+export const segmented = ({ name, legend, options, current, onChange }) =>
+  h(
+    "fieldset",
+    { class: "control-group" },
+    h("legend", { class: "field-label", text: legend }),
+    h(
+      "div",
+      { class: "segmented" },
+      options.map((o) =>
+        h(
+          "label",
+          { for: `${name}-${o.value}` },
+          h("input", { type: "radio", id: `${name}-${o.value}`, name, value: String(o.value), checked: String(o.value) === String(current), onChange: () => onChange(o.value) }),
+          h("span", { text: o.label }),
+        ),
+      ),
+    ),
+  );

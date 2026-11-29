@@ -80,6 +80,33 @@ const CONTRAST_PROBE = `(() => {
 
 const contrastFailures = async (b) => (await b.evaluate(CONTRAST_PROBE)).filter((r) => r.ratio < r.need);
 
+// Diagram labels against the shape they sit on (the card for loose labels), and
+// shape borders and lines against the card behind the diagram (3:1 for non-text).
+const diagramProbe = (rootSelector) => `(() => {
+  const parse = (c) => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return { r, g, b, a }; };
+  const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((acc, v, i) => acc + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const canvasOf = (el) => { for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a >= 1) return c; } return { r: 255, g: 255, b: 255, a: 1 }; };
+  return [...document.querySelectorAll(${JSON.stringify(rootSelector)})].flatMap((svg) => {
+    const canvas = canvasOf(svg);
+    const labels = [...svg.querySelectorAll("text")].filter((el) => el.textContent.trim()).map((el) => {
+      const group = el.closest("g.dg-node, g.dg-boundary, g.dg-legend");
+      const shape = group?.querySelector(".dg-shape");
+      const bg = shape ? parse(getComputedStyle(shape).fill) : canvas;
+      return { sel: el.getAttribute("class") + " " + el.textContent.trim().slice(0, 24), ratio: Math.round(ratio(parse(getComputedStyle(el).fill), bg) * 100) / 100, need: 4.5 };
+    });
+    const strokes = [...svg.querySelectorAll(".dg-boundary .dg-shape, .dg-line")].map((el) => ({ sel: "stroke " + el.getAttribute("class"), ratio: Math.round(ratio(parse(getComputedStyle(el).stroke), canvas) * 100) / 100, need: 3 }));
+    return [...labels, ...strokes];
+  });
+})()`;
+
+const diagramFailures = async (b, rootSelector) => (await b.evaluate(diagramProbe(rootSelector))).filter((r) => r.ratio < r.need);
+
+const clickNode = (b, node) => b.evaluate(js`(() => { const el = document.querySelector('[data-node=' + ${node} + ']'); if (!el) throw new Error("missing node " + ${node}); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); return true; })()`);
+const nodeTitle = (b, node) => text(b, `[data-node="${node}"] .dg-title`);
+const lastShardTitle = (b) => b.evaluate(`[...document.querySelectorAll('[data-node^="shard-"]:not([data-node="shard-gap"]) .dg-title')].at(-1)?.textContent ?? null`);
+const ARCH_QUESTIONS = ["deployment_pref", "rpo_rto", "backup", "analytics", "latency_sla", "retention", "consolidation", "non_prod", "current_servers", "cutover"];
+
 export const APP_CHECKS = [
   {
     name: "app boots in Thai with no errors and removes the boot notice",
@@ -413,6 +440,101 @@ export const APP_CHECKS = [
     },
   },
   {
+    name: "architecture stays locked until quests 1 to 3 are done and links to the open questions",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "architecture" } }));
+      expect((await text(b, "main h1")) === "Architecture is locked", "locked heading");
+      expect(await b.evaluate(`document.querySelector("#nav-architecture .icon") !== null`), "nav item present");
+      expect(!(await b.evaluate(`!!document.getElementById("preview-architecture")`)), "no preview without presenter mode");
+      await click(b, ".open-list li:nth-child(2) button");
+      await b.waitFor(`document.getElementById("f-hot_data-mode-0") !== null`);
+    },
+  },
+  {
+    name: "architecture diagram follows the sizing: Day 1, Year N, cost mode and the two views",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "architecture", preview: false }, answers: referenceAnswers }));
+      await b.waitFor(`document.querySelector("#diagram-card svg.diagram") !== null`);
+      expect((await lastShardTitle(b)) === "Shard 19", `last shard ${await lastShardTitle(b)}`);
+      expect((await text(b, '[data-node="shard-gap"] .dg-text')) === "16 more shards", "collapsed shards");
+      expect(await b.evaluate(`document.querySelector("#diagram-card svg").getAttribute("aria-label").includes("19 shards")`), "alt text names the shards");
+
+      await click(b, "#period-horizon");
+      await b.waitFor(`[...document.querySelectorAll('[data-node^="shard-"]:not([data-node="shard-gap"]) .dg-title')].at(-1)?.textContent === "Shard 32"`);
+      await click(b, "#mode-cost");
+      await b.waitFor(`[...document.querySelectorAll('[data-node^="shard-"]:not([data-node="shard-gap"]) .dg-title')].at(-1)?.textContent === "Shard 25"`);
+      expect(await b.evaluate(`document.getElementById("cost-banner") !== null`), "cost banner");
+      await click(b, "#period-day1");
+      await b.waitFor(`[...document.querySelectorAll('[data-node^="shard-"]:not([data-node="shard-gap"]) .dg-title')].at(-1)?.textContent === "Shard 14"`);
+      await click(b, "#mode-best");
+      await b.waitFor(`[...document.querySelectorAll('[data-node^="shard-"]:not([data-node="shard-gap"]) .dg-title')].at(-1)?.textContent === "Shard 19"`);
+
+      const rows = await b.evaluate(`[...document.querySelectorAll("#arch-summary tbody tr")].map((r) => r.textContent)`);
+      expect(rows.length >= 5 && rows.some((r) => r.startsWith("Shards") && r.includes("19")), `summary rows ${rows.join(" | ")}`);
+
+      await click(b, "#arch-view-migration");
+      await b.waitFor(`document.querySelector('[data-node="cutover"]') !== null`);
+      expect((await nodeTitle(b, "target")) === "MongoDB cluster", "target box");
+      expect((await text(b, '[data-node="target"]')).includes("19 shards × 3 nodes"), "target numbers");
+      expect(await b.evaluate(`document.querySelector('[data-node="source-oracle"]') !== null && document.querySelector('[data-node="source-mssql"]') !== null`), "assumed sources drawn");
+
+      const body = await b.evaluate(`document.body.innerText`);
+      expect(!/[$€£฿]|USD|THB|price|discount|ราคา|ส่วนลด/i.test(body), "no prices on the page");
+      return "19 → 32 (Year 3) → 25 (cost, Year 3) → 14 (cost, Day 1) → 19";
+    },
+  },
+  {
+    name: "architecture diagram boxes open their question with the mouse and the keyboard",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "architecture", preview: false }, answers: referenceAnswers }));
+      await click(b, "#arch-view-migration");
+      await b.waitFor(`document.querySelector('[data-node="cutover"].is-link') !== null`);
+      expect(await b.evaluate(`document.querySelector('[data-node="cutover"]').getAttribute("tabindex") === "0" && document.querySelector('[data-node="cutover"]').getAttribute("role") === "link"`), "focusable link");
+      await clickNode(b, "cutover");
+      await b.waitFor(`document.querySelector(".question-screen") !== null`);
+      expect((await text(b, ".q-title")) === QUESTIONS.find((q) => q.id === "cutover").en, "cutover question opened");
+      await click(b, "#nav-architecture");
+      await b.waitFor(`document.querySelector("#diagram-card") !== null`);
+      await click(b, "#arch-view-migration");
+      await b.waitFor(`document.querySelector('[data-node="source-oracle"].is-link') !== null`);
+      await b.evaluate(`(() => { const el = document.querySelector('[data-node="source-oracle"]'); el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+      await b.waitFor(`document.querySelector(".question-screen") !== null`);
+      expect((await text(b, ".q-title")) === QUESTIONS.find((q) => q.id === "current_servers").en, "servers question opened by Enter");
+    },
+  },
+  {
+    name: "architecture: open questions are listed with links and the screen renders in Thai",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ lang: "th", screen: { name: "architecture", preview: false }, answers: referenceAnswers }));
+      await b.waitFor(`document.querySelector("#diagram-card svg.diagram") !== null`);
+      expect((await b.evaluate(`document.querySelectorAll("#arch-open li").length`)) === ARCH_QUESTIONS.filter((id) => !(id in referenceAnswers)).length, "open questions listed");
+      const labels = await b.evaluate(`[...document.querySelectorAll("#diagram-card text")].map((t) => t.textContent).join(" ")`);
+      expect(labels.includes("แอปพลิเคชัน") && !labels.includes("arch."), "Thai labels resolved");
+      await click(b, "#arch-open li:first-child button");
+      await b.waitFor(`document.querySelector(".question-screen") !== null`);
+    },
+  },
+  {
+    name: "print view carries both diagrams and the topology table in the light palette",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ theme: "dark", screen: { name: "wrapup" }, answers: referenceAnswers }));
+      await b.evaluate(`window.dispatchEvent(new Event("beforeprint"))`);
+      const svgs = await b.evaluate(`[...document.querySelectorAll("#print-root svg.diagram.is-light")].map((s) => s.getAttribute("aria-label"))`);
+      expect(svgs.length === 2, `diagrams in print: ${svgs.length}`);
+      expect(svgs[0].includes("19 shards") && svgs[1].includes("Oracle"), `print labels ${svgs}`);
+      const ids = await b.evaluate(`[...document.querySelectorAll("#print-root marker")].map((m) => m.id)`);
+      expect(new Set(ids).size === ids.length && ids.every((id) => id.startsWith("pd-")), "print markers have their own ids");
+      expect(await b.evaluate(`document.querySelectorAll("#print-root .arch-table tbody tr").length >= 5`), "topology table in print");
+      expect(!(await b.evaluate(`!!document.querySelector("#print-root .is-link")`)), "no links in print");
+      await b.page.send("Emulation.setEmulatedMedia", { media: "print" });
+      const fails = await diagramFailures(b, "#print-root svg.diagram");
+      const fit = await b.evaluate(`(() => { const r = document.querySelector("#print-root svg.diagram").getBoundingClientRect(); const p = document.getElementById("print-root").getBoundingClientRect(); return r.width <= p.width + 1 && r.width > 300; })()`);
+      await b.page.send("Emulation.setEmulatedMedia", { media: "" });
+      expect(fails.length === 0, `print diagram contrast: ${fails.map((f) => `${f.sel} ${f.ratio}`).join(", ")}`);
+      expect(fit, "print diagram fits the page width");
+    },
+  },
+  {
     name: "Markdown and JSON exports stay in the browser; JSON import round-trips",
     run: async (b, origin) => {
       await seed(b, origin, baseSession({ screen: { name: "wrapup" }, answers: referenceAnswers }));
@@ -489,6 +611,7 @@ export const APP_CHECKS = [
         { name: "map" },
         { name: "quest", questId: "workload", index: 0 },
         { name: "reveal", preview: false },
+        { name: "architecture", preview: false },
         { name: "wrapup" },
       ];
       let probes = 0;
@@ -502,6 +625,15 @@ export const APP_CHECKS = [
           probes += results.length;
           const fails = await contrastFailures(b);
           expect(fails.length === 0, `${theme} ${screen.name}: ${fails.map((f) => `${f.sel} ${f.ratio}`).join(", ")}`);
+          if (screen.name === "architecture") {
+            for (const view of ["arch-view-target", "arch-view-migration"]) {
+              await click(b, `#${view}`);
+              const shapes = await b.evaluate(diagramProbe("#diagram-card svg.diagram"));
+              probes += shapes.length;
+              const bad = shapes.filter((r) => r.ratio < r.need);
+              expect(shapes.length > 10 && bad.length === 0, `${theme} ${view} diagram: ${bad.map((f) => `${f.sel} ${f.ratio}`).join(", ")}`);
+            }
+          }
         }
       }
       return `${probes} text samples`;

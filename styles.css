@@ -1869,6 +1869,217 @@ input[type="range"] {
   display: none;
 }
 
+/* ---- Architecture diagram ---------------------------------------------- */
+/* Opaque fills so a contrast check has one background per label. Dark first,
+   then the light set, which the print view also forces with .is-light. */
+
+.diagram {
+  --dg-text: #f2f5f5;
+  --dg-muted: #c1c7c6;
+  --dg-line: #c1c7c6;
+  --dg-async: #ffc94d;
+  --dg-dot: #00ed64;
+  --dg-actor-fill: #123a4a;
+  --dg-actor-stroke: #93a6ac;
+  --dg-service-fill: #4a3a05;
+  --dg-service-stroke: #ffc94d;
+  --dg-data-fill: #0a4a35;
+  --dg-data-stroke: #00ed64;
+  --dg-cloud-fill: #0b3f63;
+  --dg-cloud-stroke: #8fd0f5;
+  --dg-cloud-boundary: #06304a;
+  --dg-legacy-fill: #4a1d2a;
+  --dg-legacy-stroke: #ff9b8c;
+  --dg-stream-fill: #0b3f63;
+  --dg-stream-stroke: #8fd0f5;
+  --dg-dr-fill: #402a0c;
+  --dg-dr-stroke: #ff9f5a;
+  --dg-note-fill: #0a3446;
+  --dg-note-stroke: #93a6ac;
+  --dg-panel-fill: #04293a;
+  --dg-panel-stroke: #2f6276;
+}
+
+:root[data-theme="light"] .diagram,
+.diagram.is-light {
+  --dg-text: #14232d;
+  --dg-muted: #3f525a;
+  --dg-line: #4e6168;
+  --dg-async: #7a4f00;
+  --dg-dot: #00684a;
+  --dg-actor-fill: #e6eff2;
+  --dg-actor-stroke: #4e6168;
+  --dg-service-fill: #fff3c4;
+  --dg-service-stroke: #7a4f00;
+  --dg-data-fill: #d6f5e4;
+  --dg-data-stroke: #00684a;
+  --dg-cloud-fill: #d8ecfa;
+  --dg-cloud-stroke: #0b5a8a;
+  --dg-cloud-boundary: #eef6fb;
+  --dg-legacy-fill: #fde3e6;
+  --dg-legacy-stroke: #a3261a;
+  --dg-stream-fill: #d8ecfa;
+  --dg-stream-stroke: #0b5a8a;
+  --dg-dr-fill: #ffeede;
+  --dg-dr-stroke: #a24b00;
+  --dg-note-fill: #f6f9f8;
+  --dg-note-stroke: #4e6168;
+  --dg-panel-fill: #ffffff;
+  --dg-panel-stroke: #8ea29d;
+}
+
+.diagram-card {
+  margin-bottom: 1.25rem;
+}
+
+.architecture .card {
+  margin-bottom: 1.25rem;
+}
+
+.diagram-wrap {
+  overflow-x: auto;
+}
+
+.diagram {
+  display: block;
+  width: 100%;
+  min-width: 760px;
+  height: auto;
+  font-family: var(--font);
+}
+
+.diagram .dg-shape {
+  stroke-width: 1.5;
+}
+
+.diagram .is-dashed {
+  stroke-dasharray: 6 4;
+}
+
+.diagram .tone-actor {
+  fill: var(--dg-actor-fill);
+  stroke: var(--dg-actor-stroke);
+}
+
+.diagram .tone-service {
+  fill: var(--dg-service-fill);
+  stroke: var(--dg-service-stroke);
+}
+
+.diagram .tone-data {
+  fill: var(--dg-data-fill);
+  stroke: var(--dg-data-stroke);
+}
+
+.diagram .tone-cloud {
+  fill: var(--dg-cloud-fill);
+  stroke: var(--dg-cloud-stroke);
+}
+
+.diagram .dg-boundary .tone-cloud {
+  fill: var(--dg-cloud-boundary);
+}
+
+.diagram .tone-legacy {
+  fill: var(--dg-legacy-fill);
+  stroke: var(--dg-legacy-stroke);
+}
+
+.diagram .tone-stream {
+  fill: var(--dg-stream-fill);
+  stroke: var(--dg-stream-stroke);
+}
+
+.diagram .tone-dr {
+  fill: var(--dg-dr-fill);
+  stroke: var(--dg-dr-stroke);
+}
+
+.diagram .tone-note {
+  fill: var(--dg-note-fill);
+  stroke: var(--dg-note-stroke);
+}
+
+.diagram .tone-panel {
+  fill: var(--dg-panel-fill);
+  stroke: var(--dg-panel-stroke);
+}
+
+.diagram .dg-title,
+.diagram .dg-boundary-title {
+  fill: var(--dg-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.diagram .dg-boundary-title {
+  font-size: 15px;
+}
+
+.diagram .dg-text {
+  fill: var(--dg-text);
+  font-size: 12.5px;
+}
+
+.diagram .dg-boundary-sub {
+  fill: var(--dg-muted);
+  font-size: 12.5px;
+}
+
+.diagram .dg-label {
+  fill: var(--dg-async);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.diagram .dg-line {
+  fill: none;
+  stroke: var(--dg-line);
+  stroke-width: 2;
+}
+
+.diagram .dg-line.kind-async {
+  stroke: var(--dg-async);
+  stroke-dasharray: 7 5;
+}
+
+.diagram .dg-head {
+  fill: var(--dg-line);
+}
+
+.diagram .dg-head.kind-async {
+  fill: var(--dg-async);
+}
+
+.diagram .dg-dot {
+  fill: var(--dg-dot);
+}
+
+.diagram .is-link {
+  cursor: pointer;
+}
+
+.diagram .is-link .dg-shape {
+  transition: stroke-width 150ms var(--ease);
+}
+
+.diagram .is-link:hover .dg-shape {
+  stroke-width: 3;
+}
+
+.diagram .is-link:focus {
+  outline: none;
+}
+
+.diagram .is-link:focus-visible .dg-shape {
+  stroke: var(--focus);
+  stroke-width: 4;
+}
+
+.arch-table tbody th {
+  width: 14rem;
+}
+
 /* ---- Responsive -------------------------------------------------------- */
 
 @media (max-width: 1024px) {
@@ -2030,5 +2241,25 @@ input[type="range"] {
     margin: 0.2rem 0;
     font: inherit;
     white-space: pre-wrap;
+  }
+
+  .print-root .arch-section {
+    break-inside: auto;
+  }
+
+  .print-root figure {
+    margin: 0.5rem 0 1rem;
+    break-inside: avoid;
+  }
+
+  .print-root figcaption {
+    margin-bottom: 0.3rem;
+    font-weight: 700;
+  }
+
+  .print-root .diagram {
+    min-width: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

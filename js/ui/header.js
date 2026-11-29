@@ -13,10 +13,14 @@ const NAV = Object.freeze([
   { screen: "briefing", key: "nav.briefing", iconName: "flag" },
   { screen: "map", key: "nav.map", iconName: "map" },
   { screen: "reveal", key: "nav.reveal", iconName: "sliders" },
+  { screen: "architecture", key: "nav.architecture", iconName: "topology" },
   { screen: "wrapup", key: "nav.wrapup", iconName: "doc" },
 ]);
 
-const navTarget = (screen) => (screen === "reveal" ? { name: "reveal", preview: false } : { name: screen });
+// Sizing and architecture open together: both need quests 1 to 3.
+const LOCKABLE = Object.freeze(["reveal", "architecture"]);
+
+const navTarget = (screen) => (LOCKABLE.includes(screen) ? { name: screen, preview: false } : { name: screen });
 
 export const renderHeaderBar = (session, ui, actions) => {
   const lang = session.lang;
@@ -48,7 +52,7 @@ export const renderHeaderBar = (session, ui, actions) => {
             "aria-current": item.screen === current ? "page" : undefined,
             onClick: () => actions.go(navTarget(item.screen)),
           },
-          icon(item.screen === "reveal" && !revealUnlocked(session) ? "lock" : item.iconName, "icon icon-sm"),
+          icon(LOCKABLE.includes(item.screen) && !revealUnlocked(session) ? "lock" : item.iconName, "icon icon-sm"),
           h("span", { text: t(lang, item.key, { n: followUps(session).length }) }),
         ),
       ),

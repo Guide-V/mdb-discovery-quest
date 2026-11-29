@@ -3,6 +3,9 @@
 import { h, replaceChildren } from "./dom.js";
 import { t } from "../i18n.js";
 import { exportModel } from "../export.js";
+import { buildArchitecture } from "../architecture.js";
+import { renderDiagram } from "./diagram.js";
+import { altText, sceneFor, summaryTable } from "./architecture.js";
 
 const table = (head, rows) =>
   h("table", {}, h("thead", {}, h("tr", {}, head.map((c) => h("th", { scope: "col", text: c })))), h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c) => h("td", { text: c }))))));
@@ -86,6 +89,28 @@ const sizingSection = (sizing, lang) =>
     sizing.optimize ? optimizeSection(sizing.optimize, lang) : null,
   );
 
+// Both diagrams in the light palette, then the same facts as a table.
+const architectureSection = (session, lang) => {
+  const model = buildArchitecture(session);
+  if (!model.ok) return null;
+  const figure = (view) =>
+    h(
+      "figure",
+      {},
+      h("figcaption", { text: t(lang, `arch.print.${view}`) }),
+      renderDiagram(sceneFor(view, model, lang), { idPrefix: `pd-${view}`, label: altText(view, model, lang), light: true }),
+    );
+  return h(
+    "section",
+    { class: "arch-section" },
+    h("h2", { text: t(lang, "arch.title") }),
+    h("p", { class: "print-disclaimer", text: t(lang, "arch.disclaimer") }),
+    figure("target"),
+    summaryTable(model, lang),
+    figure("migration"),
+  );
+};
+
 const fieldNode = (field) =>
   field.table
     ? [h("p", { text: `${field.label}${field.table.unit ? ` (${field.table.unit})` : ""}` }), table(field.table.head, field.table.rows)]
@@ -112,6 +137,7 @@ export const renderPrint = (session, now) => {
     h("h1", { text: t(lang, "md.title") }),
     metaList(model),
     sizingSection(model.sizing, lang),
+    architectureSection(session, lang),
     h(
       "section",
       {},

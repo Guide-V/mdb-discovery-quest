@@ -14,7 +14,8 @@ The app is static HTML, CSS and ES modules. It has no framework, no build step, 
 - **Badges.** Six badges, each with a toast.
 - **Pacing.** An "answered X of Y" counter and a 45-minute call timer.
 - **Sizing reveal.** This unlocks when quests 1 to 3 are done. It shows Day 1 and Year N shard counts, the binding constraint (disk, memory, CPU or IOPS), disk and RAM bars, every formula with live values, and the inputs used with their source. It has a node RAM selector (128, 256 or 384 GB) and an assumptions drawer. It also has a cross-check card (the quick approximate method), an index-entry-size sensitivity table, a shard-size note that uses the RTO and backup answers, and an **Optimize cost** mode. It never shows prices.
-- **Wrap-up.** A follow-up table where you can edit the owner and due date in place. It also has a Markdown summary download, session JSON download and import, a print view, and the badge list.
+- **Architecture diagram.** This unlocks with the reveal and is drawn from the sizing and the answers. It has two views. **Target topology** shows applications, mongos routers, config servers, shards (more than four collapse to Shard 1, Shard 2, "N more shards" and the last shard), node dots, and a DR standby region with async replication. Analytics nodes, backup, archive, latency, residency, cluster layout, non-prod and RPO/RTO appear only once their question is answered. **Migration path** shows the source databases, bulk load, CDC sync, cutover and the MongoDB cluster. The Day 1 / Year N and best practice / Optimize cost controls change the diagram live. Selecting a box opens its question. A summary table and a list of unanswered questions sit under the diagram. It never shows prices.
+- **Wrap-up.** A follow-up table where you can edit the owner and due date in place. It also has a Markdown summary download, session JSON download and import, a print view (which also carries both architecture diagrams in the light palette and the topology table), and the badge list.
 - **Languages and themes.** Thai (the default) and English, in a dark or a light theme. It can be used from the keyboard alone and respects `prefers-reduced-motion`.
 - **Presenter mode.** Press **P** to show hints, question weights and the sizing inputs each question feeds. Press **R** in presenter mode to preview the reveal. Presenter mode is never saved, so a refresh returns to the customer view.
 
@@ -52,9 +53,10 @@ The same test cases also run in the browser. Serve the folder and open:
 - refresh restore
 - all 20 questions in both languages
 - the reference sizing case on screen
+- the architecture diagram: locked state, live update, keyboard and mouse links, Thai labels, print view
 - the export containing every question
 - import round trip and print view
-- AA contrast in both themes
+- AA contrast in both themes, including the diagram labels and lines
 - the 400 ms animation limit and reduced motion
 
 `node tests/tools/screenshots.mjs [chrome|edge] [name-filter]` writes PNG screenshots to `tests/.artifacts/`. Git ignores that folder.
@@ -178,11 +180,13 @@ js/explain.js         formulas with live values, summary lines, assumption rows
 js/session.js         session model, sizing inputs, import and export JSON (pure)
 js/scoring.js         XP, confidence, quest progress, badges (pure)
 js/export.js          export model and Markdown (pure)
+js/architecture.js    architecture model and summary rows from the sizing and answers (pure)
 js/describe.js        answer formatting for exports
 js/format.js, util.js number formatting and small helpers
 js/storage.js         the only localStorage access
 js/app.js             state cell, rendering, shortcuts
 js/ui/                screens and components
+js/ui/diagram.js      diagram scenes (pure geometry) and the inline SVG renderer
 tests/                cases, Node runner, browser pages, e2e driver
 spec.md               decisions and the reasons for them
 ```

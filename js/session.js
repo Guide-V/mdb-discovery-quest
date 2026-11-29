@@ -10,7 +10,10 @@ export const STORAGE_KEY = "sdq.session.v1";
 export const APP_ID = "sizing-discovery-quest";
 export const STATUSES = Object.freeze(["confirmed", "estimate", "followup"]);
 export const THEMES = Object.freeze(["dark", "light"]);
-export const SCREENS = Object.freeze(["briefing", "map", "quest", "reveal", "wrapup"]);
+export const SCREENS = Object.freeze(["briefing", "map", "quest", "reveal", "architecture", "wrapup"]);
+
+// Screens that open early in presenter mode (R) and remember that choice.
+const PREVIEW_SCREENS = Object.freeze(["reveal", "architecture"]);
 
 export const EDITABLE_ASSUMPTIONS = Object.freeze(pick(DEFAULT_ASSUMPTIONS, ["compressionRatio", "nodeRamGB", "maxDiskPerShardTB", "writeGrowthPct", "cacheFillTarget", "indexBytesPerEntry", "multiRegionNodesPerShard"]));
 
@@ -243,7 +246,7 @@ const optStr = (v) => (typeof v === "string" ? v : undefined);
 
 const sanitizeScreen = (screen) => {
   const name = SCREENS.includes(screen?.name) ? screen.name : "map";
-  if (name !== "quest") return name === "reveal" ? { name, preview: screen.preview === true } : { name };
+  if (name !== "quest") return PREVIEW_SCREENS.includes(name) ? { name, preview: screen.preview === true } : { name };
   const count = questionsOf(screen.questId).length;
   return count > 0 && Number.isInteger(screen.index) && screen.index >= 0 && screen.index < count
     ? { name, questId: screen.questId, index: screen.index }

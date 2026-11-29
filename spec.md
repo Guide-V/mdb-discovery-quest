@@ -13,6 +13,7 @@ The work was built in five steps, each with tests and a commit:
 3. Gamification: XP, confidence gauge, badges, timer, presenter mode, a11y checks
 4. Reveal: summary, binding constraint, disk and RAM bars, live formulas, assumptions drawer
 5. Follow-ups panel, Markdown and JSON export, JSON import, print view
+6. Architecture diagram page (target topology and migration path), drawn from the sizing
 
 ## Decisions
 
@@ -129,6 +130,24 @@ We compared the model with the Atlas docs, the PS Infrastructure Sizing wiki, th
 | The print view is rendered into `#print-root` on `beforeprint`, so Ctrl+P and the Print button give the same result. | Printing from the browser menu must not print the dark app UI. |
 | Owner and due date edit in place in the follow-up table without a full re-render. | Typing must keep focus. The nav count does not depend on these fields. |
 
+### Architecture diagram
+
+| Decision | Why |
+| --- | --- |
+| The diagram is drawn from the sizing and the answers, not from a hand-made file. `buildArchitecture(session, { period, mode })` returns a frozen model. It reuses `computeSizing` and `optimizeCost`, so the diagram and the reveal can never disagree. | The user asked for a diagram that is created dynamically from the sizing. One source of numbers means one place to test. |
+| Two steps: scene builders (`buildTargetScene`, `buildMigrationScene`) return plain geometry, and `renderDiagram` turns a scene into SVG. | The layout rules (collapsing, overlap, fit) are unit tested in Node with no DOM. The renderer stays small. The print view reuses both. |
+| Two switchable views: Target topology and Migration path. | The user chose switchable views. The first answers "what are we building"; the second answers "how do we get there". |
+| Inline SVG with CSS classes and `--dg-*` tokens. No `style=""`, no external assets, no libraries. Fills are opaque. | This keeps the strict CSP and the no-dependency rule. Opaque fills give each label one known background, so the contrast probe is exact. |
+| A sharded cluster shows mongos routers and config servers. A workload that fits one shard shows a single replica set. More than four shards collapse to Shard 1, Shard 2, a gap box ("N more shards") and the last shard. | A 32-shard cluster cannot be drawn box by box. The gap box says how many are hidden. |
+| Optional boxes (analytics, backup, archive) and notes (latency, residency, layout, non-prod, RPO and RTO) are drawn only when the question is answered. | An unanswered question must not look like a customer answer. They are listed under the diagram as "not answered yet", with links. |
+| Platform, DR mode and CDC are shown as "assumed" or "to be confirmed" until they are answered. CDC is left out when the answer is "no". | The diagram still needs a boundary and a migration flow. Marking the assumption keeps it honest. |
+| Latency and residency are notes, not arrow labels. A per-app or mixed layout is drawn as one cluster with a note that says so. | A latency SLA belongs to a workload, not to one arrow. The sizing is a total, not a per-app design. |
+| Boxes that map to a question are links (`role="link"`, `tabindex="0"`, Enter or Space). The key handler stops propagation. | A missing answer is one click away. Without `stopPropagation`, the app-wide Enter shortcut would skip the new question ahead; the e2e check found this. |
+| Export is the print view only: both diagrams in the light palette (`.diagram.is-light`, `print-color-adjust: exact`) and the topology table. No SVG, PNG or Mermaid download. | The user chose print only. Light colours print well and pass AA on white. Each SVG gets its own marker id prefix so two diagrams on one page do not clash. |
+| The locked view (`js/ui/locked.js`) and the segmented control (`js/ui/components.js`) are shared with the reveal. | DRY. The architecture screen has the same unlock rule and the same controls. |
+| The screen is saved as `{ name: "architecture", preview }`. The view (`archView`) is view state and is never saved. | It follows the reveal: a refresh restores the screen, and presenter mode never persists. |
+| A text-fit test estimates line widths (Thai marks add no width) and checks every box in both languages. | SVG does not wrap text. Without the test, a long Thai label would overflow its box without any error. |
+
 ### Testing
 
 | Decision | Why |
@@ -145,6 +164,6 @@ We compared the model with the Atlas docs, the PS Infrastructure Sizing wiki, th
 
 ## Current state
 
-- 143 unit tests pass in Node and in the browser test pages.
-- 23 browser checks pass in both Chrome and Edge, including the contrast probe and the cost-mode checks.
+- 188 unit tests pass in Node and in the browser test pages.
+- 28 browser checks pass in both Chrome and Edge, including the contrast probe (which now covers the diagram labels and lines), the cost-mode checks and the architecture checks.
 - Not covered: keyboard-only walkthroughs with a real screen reader, and Safari or Firefox, which are outside the acceptance criteria.

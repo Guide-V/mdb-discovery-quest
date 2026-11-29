@@ -12,6 +12,7 @@ import { confirmDialog, showToast, wireDialog } from "./ui/feedback.js";
 import { renderBriefing } from "./ui/briefing.js";
 import { renderMap } from "./ui/map.js";
 import { questNav, renderQuestion } from "./ui/question.js";
+import { renderArchitecture } from "./ui/architecture.js";
 import { renderReveal } from "./ui/reveal.js";
 import { renderWrapup } from "./ui/wrapup.js";
 
@@ -20,6 +21,7 @@ const SCREENS = Object.freeze({
   map: renderMap,
   quest: renderQuestion,
   reveal: renderReveal,
+  architecture: renderArchitecture,
   wrapup: renderWrapup,
 });
 
@@ -31,7 +33,7 @@ const els = {
 let session = loadSession() ?? createSession();
 
 // View-only state. Presenter mode is never persisted so the customer view is the default.
-const ui = { presenter: false, drawer: false, period: "day1", mode: "best", focusId: null, lastScreen: null };
+const ui = { presenter: false, drawer: false, period: "day1", mode: "best", archView: "target", focusId: null, lastScreen: null };
 
 const screenKey = (screen) => JSON.stringify(screen);
 
