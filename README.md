@@ -9,6 +9,7 @@ The app is static HTML, CSS and ES modules. It has no framework, no build step, 
 - **Briefing.** Enter the customer, project, call date and attendees.
 - **Five quests, 20 questions.** Data Landscape, Workload Pulse, Growth Horizon, Resilience & Platform and Migration Path. Quests can be done in any order.
 - **Three answer modes.** Each question takes a confirmed answer, an estimate, or "don't know". "Don't know" asks for an owner and a due date and adds a follow-up.
+- **Notes on every question.** Each question has a free-text box for context the fields do not capture. A note never changes the answer status, XP or confidence, and it works on an unanswered question. Enter adds a line break inside a note. Notes are saved with the session, kept in the JSON export and import, and added to the Markdown summary and the print view. They never leave the browser.
 - **Score.** Answers earn XP: 10 for confirmed, 5 for an estimate, 2 for a follow-up, and 5 more when the customer offers evidence (AWR, Query Store, schema). A confidence gauge weights high-impact questions 3 times.
 - **Badges.** Six badges, each with a toast.
 - **Pacing.** An "answered X of Y" counter and a 45-minute call timer.

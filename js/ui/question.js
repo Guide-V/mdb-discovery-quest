@@ -6,7 +6,7 @@ import { kbd, progressBar } from "./components.js";
 import { renderField } from "./inputs.js";
 import { loc, t } from "../i18n.js";
 import { questById, questionsOf } from "../questions.js";
-import { STATUSES, answerOf, hasEvidence, setAnswerField, setFieldValue, setStatus, valueOf, visibleFields } from "../session.js";
+import { STATUSES, answerOf, hasEvidence, setAnswerField, setFieldValue, setNote, setStatus, valueOf, visibleFields } from "../session.js";
 import { XP, maxQuestionXp, questProgress, questionXp } from "../scoring.js";
 
 const STATUS_ICON = Object.freeze({ confirmed: "check", estimate: "pulse", followup: "flag" });
@@ -84,6 +84,17 @@ const followUpFields = (session, actions, q) => {
       h("label", { for: `due-${q.id}`, class: "field-label", text: t(lang, "q.due") }),
       h("input", { id: `due-${q.id}`, type: "date", class: "text-input", value: answer.due ?? "", onInput: save("due") }),
     ),
+  );
+};
+
+const noteField = (session, actions, q) => {
+  const lang = session.lang;
+  const id = `note-${q.id}`;
+  return h(
+    "div",
+    { class: "field note-field" },
+    h("label", { for: id, class: "field-label", text: t(lang, "q.note") }),
+    h("textarea", { id, class: "text-input", rows: 3, placeholder: t(lang, "q.notePlaceholder"), onInput: (e) => actions.update((s) => setNote(s, q.id, e.target.value), { render: false }) }, answerOf(session, q.id).note ?? ""),
   );
 };
 
@@ -190,6 +201,7 @@ export const renderQuestion = (session, ui, actions) => {
       ui.presenter ? presenterNotes(q, lang) : null,
       h("div", { class: "fields", role: "group", "aria-labelledby": `q-title-${q.id}` }, fields.map((f) => renderField(ctx, f))),
       q.evidence ? evidenceControl(session, actions, q) : null,
+      noteField(session, actions, q),
       statusChooser(session, actions, q),
       answerOf(session, q.id).status === "followup" ? followUpFields(session, actions, q) : null,
     ),

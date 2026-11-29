@@ -100,6 +100,7 @@ const questionNode = (q, lang) =>
     q.fields.map(fieldNode),
     q.status === "followup" ? h("p", { text: `${t(lang, "fu.owner")}: ${q.owner || t(lang, "fu.unassigned")} · ${t(lang, "fu.due")}: ${q.due || "–"}` }) : null,
     q.evidence ? h("p", { text: `${t(lang, "md.evidence")}: ${q.evidence}` }) : null,
+    q.note ? h("pre", { class: "print-note", text: `${t(lang, "md.note")}: ${q.note}` }) : null,
   );
 
 export const renderPrint = (session, now) => {

@@ -36,6 +36,7 @@ const questionEntry = (session, q, lang) => {
     fields: answerFields(session, q, lang),
     owner: answer.owner ?? "",
     due: answer.due ?? "",
+    note: answer.note ?? "",
     evidence: hasEvidence(session, q) ? loc(lang, q.evidence) : null,
   };
 };
@@ -140,6 +141,7 @@ const questionLines = (q, lang) => [
   ...q.fields.flatMap(fieldLines),
   ...(q.status === "followup" ? [`- ${t(lang, "fu.owner")}: ${q.owner || t(lang, "fu.unassigned")}`, `- ${t(lang, "fu.due")}: ${q.due || "–"}`] : []),
   ...(q.evidence ? [`- ${t(lang, "md.evidence")}: ${q.evidence}`] : []),
+  ...(q.note ? [`- ${t(lang, "md.note")}: ${listText(q.note)}`] : []),
   "",
 ];
 

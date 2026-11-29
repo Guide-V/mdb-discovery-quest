@@ -155,6 +155,7 @@ export const APP_CHECKS = [
             await b.waitFor(js`document.querySelector(".q-title")?.textContent === ${q[lang]}`);
             const fields = await b.evaluate(`document.querySelectorAll(".fields .field").length`);
             expect(fields > 0, `${q.id} has no fields`);
+            expect(await b.evaluate(js`document.getElementById(${`note-${q.id}`})?.tagName === "TEXTAREA"`), `${q.id} has no note box`);
             seen += 1;
             if (i < questions.length - 1) await click(b, "#q-next");
           }
@@ -162,6 +163,55 @@ export const APP_CHECKS = [
       }
       expect(seen === 40, `saw ${seen}`);
       return `${seen / 2} questions × 2 languages`;
+    },
+  },
+  {
+    name: "notes: every question has a note box that saves, keeps line breaks, restores and exports",
+    run: async (b, origin) => {
+      await seed(b, origin, baseSession({ screen: { name: "quest", questId: "landscape", index: 0 }, answers: referenceAnswers }));
+      await b.waitFor(`document.getElementById("note-data_total") !== null`);
+      await type(b, "#note-data_total", "Includes the archive DB.");
+      await b.evaluate(`document.getElementById("note-data_total").focus()`);
+      await b.key("Enter", "Enter", { keyCode: 13 });
+      await new Promise((r) => setTimeout(r, 200));
+      expect((await stored(b)).screen.index === 0, "Enter inside a note does not go to the next question");
+      await type(b, "#note-data_total", "Includes the archive DB.\nConfirm with Nok.");
+      let saved = await stored(b);
+      expect(saved.answers.data_total.note === "Includes the archive DB.\nConfirm with Nok.", "note saved with its line break");
+      expect(saved.answers.data_total.status === "confirmed", "status untouched");
+
+      await click(b, "#status-data_total-estimate");
+      await b.waitFor(`document.getElementById("status-data_total-estimate").checked`);
+      expect((await b.evaluate(`document.getElementById("note-data_total").value`)).includes("Confirm with Nok."), "note survives a re-render");
+      await b.reload();
+      await b.waitFor(`document.getElementById("note-data_total") !== null`);
+      expect((await b.evaluate(`document.getElementById("note-data_total").value`)).startsWith("Includes the archive DB."), "note restored after refresh");
+
+      await type(b, "#note-data_total", "");
+      saved = await stored(b);
+      expect(!("note" in saved.answers.data_total), "an empty note is removed");
+      await type(b, "#note-data_total", "Only a note, no answer yet.");
+      await click(b, "#q-next");
+      await b.waitFor(`document.getElementById("note-hot_data") !== null`);
+      expect((await b.evaluate(`document.getElementById("note-hot_data").value`)) === "", "the next question starts with an empty note");
+      return "typed, kept across re-render and refresh, cleared when empty";
+    },
+  },
+  {
+    name: "notes: Markdown and print carry the notes",
+    run: async (b, origin) => {
+      const answers = { ...referenceAnswers, data_total: { ...referenceAnswers.data_total, note: "Includes the archive DB.\nConfirm with Nok." }, retention: { note: "Not asked yet." } };
+      await seed(b, origin, baseSession({ screen: { name: "wrapup" }, answers }));
+      await b.page.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => null);
+      await b.evaluate(`(() => { window.__files = []; const make = URL.createObjectURL; URL.createObjectURL = (blob) => { window.__files.push(blob); return make(blob); }; return true; })()`);
+      await click(b, "#export-md");
+      const [md] = await b.evaluate(`Promise.all(window.__files.map((f) => f.text()))`);
+      expect(md.includes("- Notes: Includes the archive DB.\n  Confirm with Nok."), "Markdown note");
+      expect(md.includes("- Notes: Not asked yet."), "note on an unanswered question");
+      await b.evaluate(`window.dispatchEvent(new Event("beforeprint"))`);
+      const printed = await text(b, "#print-root");
+      expect(printed.includes("Notes: Includes the archive DB.") && printed.includes("Confirm with Nok.") && printed.includes("Notes: Not asked yet."), "print view carries the notes");
+      return "Markdown and print carry both notes";
     },
   },
   {

@@ -1,4 +1,4 @@
-import { createSession, setAnswerField, setFieldValue, setStatus } from "../../js/session.js";
+import { createSession, setAnswerField, setFieldValue, setNote, setStatus } from "../../js/session.js";
 import { QUESTIONS, QUESTS } from "../../js/questions.js";
 import {
   answeredCount,
@@ -125,5 +125,18 @@ export default (test) => {
   test("newlyEarned returns only badges that were not held before", (a) => {
     a.deepEqual(newlyEarned(["peak_seeker"], ["peak_seeker", "time_traveller"]), ["time_traveller"]);
     a.deepEqual(newlyEarned(["peak_seeker"], []), []);
+  });
+
+  test("notes alone give no XP, no confidence and no answered count", (a) => {
+    const s = QUESTIONS.reduce((acc, x) => setNote(acc, x.id, "context"), createSession());
+    a.equal(totalXp(s), 0, "xp");
+    a.equal(confidence(s), 0, "confidence");
+    a.equal(answeredCount(s), 0, "answered");
+    a.equal(revealUnlocked(s), false, "reveal stays locked");
+  });
+
+  test("a note does not change the XP of an answered question", (a) => {
+    const base = setStatus(createSession(), "doc_size", "confirmed");
+    a.equal(questionXp(setNote(base, "doc_size", "more context"), q("doc_size")), questionXp(base, q("doc_size")));
   });
 };

@@ -8,6 +8,7 @@ import {
   setAssumption,
   setFieldValue,
   setFollowUpField,
+  setNote,
   setScreen,
   setStatus,
   relevantSources,
@@ -265,5 +266,44 @@ export default (test) => {
     a.equal(parseImport(wrapped).ok, true);
     a.equal(parseImport("not json").ok, false);
     a.equal(parseImport(JSON.stringify({ version: 2 })).ok, false);
+  });
+
+  test("a note is stored per question, without changing its status or value", (a) => {
+    let s = answer(createSession(), "doc_size", "estimate", ["kb"], 30);
+    s = setNote(s, "doc_size", "Customer said LOBs are stored outside the table.");
+    a.equal(answerOf(s, "doc_size").note, "Customer said LOBs are stored outside the table.");
+    a.equal(answerOf(s, "doc_size").status, "estimate", "status kept");
+    a.equal(valueOf(s, questionById("doc_size")).kb, 30, "value kept");
+    a.equal(answerOf(s, "index_count").note, undefined, "other questions untouched");
+  });
+
+  test("a note on an unanswered question does not answer it", (a) => {
+    const s = setNote(createSession(), "doc_size", "Ask the DBA about this.");
+    a.equal(answerOf(s, "doc_size").status, null);
+    a.equal(followUps(s).length, 0, "no follow-up is created");
+  });
+
+  test("an empty note removes itself, and notes keep line breaks and Thai text", (a) => {
+    let s = setNote(createSession(), "growth", "บรรทัดแรก\nบรรทัดสอง");
+    a.equal(answerOf(s, "growth").note, "บรรทัดแรก\nบรรทัดสอง");
+    s = setNote(s, "growth", "");
+    a.equal("note" in answerOf(s, "growth"), false, "key removed");
+    a.equal(setNote(createSession(), "nope", "x").answers.nope, undefined, "unknown question ignored");
+  });
+
+  test("notes survive sanitize and import, and non-text notes are dropped", (a) => {
+    const raw = { ...createSession(), answers: { doc_size: { status: "confirmed", note: "keep me" }, growth: { status: "confirmed", note: 42 } } };
+    const s = sanitizeSession(raw);
+    a.equal(s.answers.doc_size.note, "keep me");
+    a.equal("note" in s.answers.growth, false, "number rejected");
+    const imported = parseImport(JSON.stringify({ app: "sizing-discovery-quest", session: raw }));
+    a.equal(imported.session.answers.doc_size.note, "keep me");
+  });
+
+  test("setNote never mutates the previous session", (a) => {
+    const s = createSession();
+    const before = JSON.stringify(s);
+    setNote(s, "doc_size", "text");
+    a.equal(JSON.stringify(s), before);
   });
 };

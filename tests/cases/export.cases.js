@@ -1,6 +1,6 @@
 import { exportFileName, exportModel, mdCell, toMarkdown } from "../../js/export.js";
 import { QUESTIONS } from "../../js/questions.js";
-import { createSession, setAnswerField, setFieldValue, setMeta, setStatus } from "../../js/session.js";
+import { createSession, setAnswerField, setFieldValue, setMeta, setNote, setStatus } from "../../js/session.js";
 import { deepFreeze } from "../../js/util.js";
 
 const NOW = Date.UTC(2026, 10, 26, 9, 30);
@@ -139,5 +139,27 @@ export default (test) => {
     const s = setMeta(setMeta(createSession(), "customer", "ACME Bank / Thailand"), "callDate", "2026-11-20");
     a.equal(exportFileName(s, "md", NOW), "sizing-discovery-acme-bank-thailand-2026-11-20.md");
     a.equal(exportFileName(createSession(), "json", NOW), "sizing-discovery-session-2026-11-26.json");
+  });
+
+  test("notes are exported for answered and unanswered questions, with line breaks", (a) => {
+    let s = setNote(sampleSession(), "data_total", "Includes the archive DB.\nConfirm with Nok.");
+    s = setNote(s, "retention", "Not asked yet, but they mentioned 7 years.");
+    const model = exportModel({ ...s, lang: "en" }, NOW);
+    const q = (id) => model.quests.flatMap((x) => x.questions).find((x) => x.id === id);
+    a.equal(q("data_total").note, "Includes the archive DB.\nConfirm with Nok.");
+    a.equal(q("retention").status, "unanswered");
+    a.equal(q("retention").note, "Not asked yet, but they mentioned 7 years.");
+    a.equal(q("doc_size").note, "", "no note by default");
+    const md = toMarkdown({ ...s, lang: "en" }, NOW);
+    a.ok(md.includes("- Notes: Includes the archive DB.\n  Confirm with Nok."), "multi-line note indented under the list item");
+    a.ok(md.includes("- Notes: Not asked yet, but they mentioned 7 years."), "note on an unanswered question");
+    const th = toMarkdown({ ...s, lang: "th" }, NOW);
+    a.ok(th.includes("Includes the archive DB."), "Thai export keeps the note text");
+    a.ok(!th.includes("md.note"), "label resolved");
+  });
+
+  test("no Notes line appears for questions without notes", (a) => {
+    const md = toMarkdown({ ...sampleSession(), lang: "en" }, NOW);
+    a.ok(!md.includes("- Notes:"), "no empty notes");
   });
 };

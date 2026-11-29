@@ -74,6 +74,12 @@ const ANSWER_FIELDS = Object.freeze(["owner", "due", "evidence", "evidenceOwner"
 export const setAnswerField = (session, id, field, value) =>
   ANSWER_FIELDS.includes(field) ? updateAnswer(session, id, (answer) => ({ ...answer, [field]: value })) : session;
 
+// Free-text context for any question. It never changes the status, so it earns nothing.
+export const setNote = (session, id, text) =>
+  questionById(id)
+    ? updateAnswer(session, id, ({ note, ...rest }) => (String(text) === "" ? rest : { ...rest, note: String(text) }))
+    : session;
+
 const FOLLOW_UP_FIELDS = Object.freeze({
   followup: { owner: "owner", due: "due" },
   evidence: { owner: "evidenceOwner", due: "evidenceDue" },
@@ -250,7 +256,7 @@ const sanitizeAnswer = (raw) => {
     ...(isPlainObject(raw.value) ? { value: raw.value } : {}),
     ...(raw.evidence === true ? { evidence: true } : {}),
   };
-  return ["owner", "due", "evidenceOwner", "evidenceDue"].reduce(
+  return ["owner", "due", "evidenceOwner", "evidenceDue", "note"].reduce(
     (acc, key) => (optStr(raw[key]) === undefined ? acc : { ...acc, [key]: raw[key] }),
     answer,
   );

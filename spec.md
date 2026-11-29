@@ -83,6 +83,18 @@ We compared the model with the Atlas docs, the PS Infrastructure Sizing wiki, th
 | The Markdown export and the print view include the scenario, labelled "Not best practice. Validate with workload testing." | The user chose to export it with a clear label. |
 | `indexInRamFraction` (1 by default) is the only new model assumption for this mode. Only the cost mode sets it below 1. | The working-set formula stays the brief's formula unless the lever is on. |
 
+### Notes
+
+| Decision | Why |
+| --- | --- |
+| Every question has a free-text note stored as `answer.note`, next to the status, owner and due date. It is a separate field from the typed values. | Some forms miss context from the customer. A note needs no change to a question's fields, so it works for all 20 questions. |
+| A note never sets or changes the status, and it earns no XP or confidence. It works on unanswered questions too. | A note is context, not an answer. It must not unlock the reveal or inflate the score. |
+| Notes never feed the sizing math. | They are free text. The SA decides if a note should change an input. |
+| An empty note removes the key. `sanitizeSession` keeps only text notes. | This keeps saved sessions and imports clean. |
+| Enter inside a note adds a line break and does not go to the next question. Presenter shortcuts are also off while typing. | The Enter shortcut already skips text areas. A note needs line breaks. |
+| Notes are in the Markdown summary (a `Notes` line, multi-line text indented under the item) and in the print view, for answered and unanswered questions. The JSON export carries them as part of the session. | The wrap-up should hold everything the SA wrote down. |
+| The note text is stored in `localStorage` only and is never sent anywhere. The placeholder says so. | This keeps the privacy rule: customer answers never leave the browser. |
+
 ### Gamification
 
 | Decision | Why |
@@ -133,6 +145,6 @@ We compared the model with the Atlas docs, the PS Infrastructure Sizing wiki, th
 
 ## Current state
 
-- 134 unit tests pass in Node and in the browser test pages.
-- 21 browser checks pass in both Chrome and Edge, including the contrast probe and the cost-mode checks.
+- 143 unit tests pass in Node and in the browser test pages.
+- 23 browser checks pass in both Chrome and Edge, including the contrast probe and the cost-mode checks.
 - Not covered: keyboard-only walkthroughs with a real screen reader, and Safari or Firefox, which are outside the acceptance criteria.
